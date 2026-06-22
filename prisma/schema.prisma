@@ -1,0 +1,391 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ─── Auth ────────────────────────────────────────────────────────────
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @default("")
+  access_token      String? @default("")
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  role          String    @default("owner") // owner, admin, instructor, frontdesk
+  schoolId      String?
+  school        School?   @relation(fields: [schoolId], references: [id])
+
+  accounts         Account[]
+  sessions         Session[]
+  instructorNotes  InstructorNote[]
+  classesTeaching  Class[]
+}
+
+// ─── School / Dojo ───────────────────────────────────────────────────
+model School {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  timezone  String   @default("America/New_York")
+  currency  String   @default("USD")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users       User[]
+  students    Student[]
+  programs    Program[]
+  memberships MembershipType[]
+  campaigns   Campaign[]
+  segments    Segment[]
+  leads       Lead[]
+  referrals   Referral[]
+}
+
+// ─── Students ────────────────────────────────────────────────────────
+model Student {
+  id               String   @id @default(cuid())
+  schoolId         String
+  firstName        String
+  lastName         String
+  email            String?
+  phone            String?
+  dateOfBirth      DateTime?
+  emergencyContact String?
+  emergencyPhone   String?
+  notes            String?
+  medicalFlags     String?   // JSON array of flags
+  isActive         Boolean   @default(true)
+  joinDate         DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  school       School            @relation(fields: [schoolId], references: [id])
+  beltHistory  BeltProgression[]
+  attendance   Attendance[]
+  waivers      Waiver[]
+  instructorNotes InstructorNote[]
+  competitions Competition[]
+  memberships  StudentMembership[]
+  invoices     Invoice[]
+  leads        Lead[]
+  waitlists    WaitlistEntry[]
+  referralsGiven Referral[]      @relation("Referrer")
+
+  familyId String?
+  familyGroup Family? @relation(fields: [familyId], references: [id])
+
+  @@index([schoolId])
+}
+
+model Family {
+  id        String   @id @default(cuid())
+  name      String?
+  schoolId  String
+  createdAt DateTime @default(now())
+
+  members Student[]
+}
+
+model BeltProgression {
+  id          String   @id @default(cuid())
+  studentId   String
+  rank        String   // white, blue, purple, brown, black, etc.
+  discipline  String   // bjj, muay-thai, karate, tkd, judo, etc.
+  promotedBy  String?
+  notes       String?
+  promotedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@index([rank, discipline])
+}
+
+model InstructorNote {
+  id        String   @id @default(cuid())
+  studentId String
+  authorId  String
+  content   String
+  createdAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  author  User    @relation(fields: [authorId], references: [id])
+
+  @@index([studentId])
+}
+
+model Waiver {
+  id          String   @id @default(cuid())
+  studentId   String
+  title       String
+  fileUrl     String?
+  signedAt    DateTime?
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+}
+
+model Competition {
+  id         String   @id @default(cuid())
+  studentId  String
+  name       String
+  date       DateTime
+  placement  String?  // gold, silver, bronze, participant
+  division   String?  // weight class, age group
+  notes      String?
+  videoUrl   String?
+  createdAt  DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+}
+
+// ─── Programs & Classes ──────────────────────────────────────────────
+model Program {
+  id              String   @id @default(cuid())
+  schoolId        String
+  name            String   // e.g. "Adult BJJ Gi"
+  description     String?
+  color           String?  // calendar color
+  maxStudents     Int?     // mat space limit
+  skillLevel      String?  // beginner, intermediate, advanced, all
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  school       School            @relation(fields: [schoolId], references: [id])
+  classTemplates ClassTemplate[]
+  classes      Class[]
+
+  @@index([schoolId])
+}
+
+model ClassTemplate {
+  id        String   @id @default(cuid())
+  programId String
+  name      String?
+  dayOfWeek Int      // 0=Sun, 1=Mon, ..., 6=Sat
+  startTime String   // "HH:mm"
+  endTime   String
+  createdAt DateTime @default(now())
+
+  program  Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+  instances Class[]
+
+  @@index([programId])
+}
+
+model Class {
+  id              String   @id @default(cuid())
+  programId       String
+  templateId      String?
+  date            DateTime // date + start time
+  endTime         DateTime
+  instructorId    String?
+  maxStudents     Int?
+  notes           String?
+  isCancelled     Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  program    Program        @relation(fields: [programId], references: [id])
+  template   ClassTemplate? @relation(fields: [templateId], references: [id])
+  instructor User?          @relation(fields: [instructorId], references: [id])
+  attendance Attendance[]
+  waitlist   WaitlistEntry[]
+
+  @@index([programId, date])
+  @@index([date])
+}
+
+model WaitlistEntry {
+  id        String   @id @default(cuid())
+  classId   String
+  studentId String
+  createdAt DateTime @default(now())
+
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+}
+
+model Attendance {
+  id          String   @id @default(cuid())
+  classId     String
+  studentId   String
+  status      String   @default("present") // present, absent, late, excused, makeup
+  checkInAt   DateTime @default(now())
+  checkInBy   String?  // userId who checked them in
+  isOffline   Boolean  @default(false) // synced from offline mode
+  createdAt   DateTime @default(now())
+
+  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([classId, studentId])
+  @@index([studentId])
+  @@index([studentId, status])
+}
+
+// ─── Billing ─────────────────────────────────────────────────────────
+model MembershipType {
+  id            String   @id @default(cuid())
+  schoolId      String
+  name          String   // "Month-to-Month", "Annual", "Drop-In", "Family Plan"
+  billingCycle  String   // monthly, annual, per-visit
+  price         Float
+  maxVisits     Int?     // null = unlimited
+  description   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  school     School              @relation(fields: [schoolId], references: [id])
+  memberships StudentMembership[]
+}
+
+model StudentMembership {
+  id               String   @id @default(cuid())
+  studentId        String
+  membershipTypeId String
+  startDate        DateTime
+  endDate          DateTime?
+  status           String   @default("active") // active, paused, cancelled, expired
+  autoRenew        Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  student        Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  membershipType MembershipType @relation(fields: [membershipTypeId], references: [id])
+
+  @@index([studentId])
+  @@index([status])
+}
+
+model Invoice {
+  id              String   @id @default(cuid())
+  studentId       String
+  amount          Float
+  description     String?
+  status          String   @default("pending") // pending, paid, overdue, cancelled
+  dueDate         DateTime
+  paidAt          DateTime?
+  invoiceType     String   @default("tuition") // tuition, belt-testing, merchandise
+  createdAt       DateTime @default(now())
+
+  student   Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lineItems InvoiceLineItem[]
+
+  @@index([studentId])
+  @@index([status])
+}
+
+model InvoiceLineItem {
+  id        String  @id @default(cuid())
+  invoiceId String
+  label     String
+  amount    Float
+  quantity  Int     @default(1)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+// ─── Marketing ───────────────────────────────────────────────────────
+model Segment {
+  id          String   @id @default(cuid())
+  schoolId    String
+  name        String
+  description String?
+  criteria    String   // JSON — filter conditions
+  createdAt   DateTime @default(now())
+
+  school      School     @relation(fields: [schoolId], references: [id])
+  campaigns   Campaign[]
+}
+
+model Campaign {
+  id          String    @id @default(cuid())
+  schoolId    String
+  name        String
+  type        String    // lifecycle, nurture, promotional
+  channel     String    // email, sms, both
+  subject     String?
+  content     String?   // JSON — email/SMS body with templates
+  status      String    @default("draft") // draft, active, paused, completed
+  scheduledAt DateTime?
+  sentAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  school    School    @relation(fields: [schoolId], references: [id])
+  segments  Segment[]
+}
+
+model Lead {
+  id          String   @id @default(cuid())
+  schoolId    String
+  studentId   String?
+  firstName   String
+  lastName    String
+  email       String?
+  phone       String?
+  source      String?  // facebook, google, referral, walk-in, other
+  status      String   @default("new") // new, contacted, toured, enrolled, lost
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  school  School   @relation(fields: [schoolId], references: [id])
+  student Student? @relation(fields: [studentId], references: [id])
+}
+
+model Referral {
+  id          String   @id @default(cuid())
+  schoolId    String
+  referrerId  String   // student who referred
+  referredId  String?  // student who joined
+  code        String   @unique
+  status      String   @default("pending") // pending, converted, rewarded
+  rewardGiven Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  school   School  @relation(fields: [schoolId], references: [id])
+  referrer Student @relation("Referrer", fields: [referrerId], references: [id])
+}

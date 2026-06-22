@@ -1,29 +1,247 @@
+"use client";
+
+import { useState, useEffect, useMemo, useCallback, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { getPrograms, getUpcomingClasses } from "@/lib/actions/scheduling";
-import { Plus, Calendar, Clock, Users, BarChart3 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Calendar as CalendarIcon,
+  Clock,
+  Users,
+  UserCheck,
+  X,
+  Loader2,
+  BarChart3,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import {
+  getCalendarClasses,
+  cancelClass,
+  getStudentsForCheckin,
+} from "@/lib/actions/calendar";
+import {
+  getPrograms,
+  generateClassesFromTemplates,
+  recordAttendance,
+} from "@/lib/actions/scheduling";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
 
-export default async function SchedulingPage() {
-  const [programs, classes] = await Promise.all([
-    getPrograms(),
-    getUpcomingClasses(),
-  ]);
+type CalendarClass = Awaited<ReturnType<typeof getCalendarClasses>>[number];
+type Program = Awaited<ReturnType<typeof getPrograms>>[number];
+type Student = Awaited<ReturnType<typeof getStudentsForCheckin>>[number];
 
-  const classesByDay = Array.from({ length: 7 }, (_, i) => ({
-    day: DAYS[i],
-    dayIndex: i,
-    classes: classes.filter((c) => c.date.getDay() === i),
-  }));
+function getMonthGrid(year: number, month: number): (Date | null)[][] {
+  const first = new Date(year, month, 1);
+  const last = new Date(year, month + 1, 0);
+  const startPad = first.getDay();
+  const daysInMonth = last.getDate();
+  const weeks: (Date | null)[][] = [];
+  let week: (Date | null)[] = [];
+  for (let i = 0; i < startPad; i++) week.push(null);
+  for (let d = 1; d <= daysInMonth; d++) {
+    week.push(new Date(year, month, d));
+    if (week.length === 7) { weeks.push(week); week = []; }
+  }
+  while (week.length < 7) week.push(null);
+  if (week.some(Boolean)) weeks.push(week);
+  return weeks;
+}
+
+function dateKey(d: Date) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function isSameDay(a: Date, b: Date) {
+  return a.getFullYear() === b.getFullYear()
+    && a.getMonth() === b.getMonth()
+    && a.getDate() === b.getDate();
+}
+
+function formatTime(d: Date) {
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function CalendarApp() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const today = useMemo(() => new Date(), []);
+
+  const monthParam = searchParams.get("month");
+  const dayParam = searchParams.get("day");
+
+  const [year, setYear] = useState(() => {
+    if (monthParam) {
+      const [y] = monthParam.split("-").map(Number);
+      return y;
+    }
+    return today.getFullYear();
+  });
+  const [month, setMonth] = useState(() => {
+    if (monthParam) {
+      const [, m] = monthParam.split("-").map(Number);
+      return m - 1;
+    }
+    return today.getMonth();
+  });
+  const [selectedDay, setSelectedDay] = useState(() => {
+    if (dayParam) {
+      const [y, m, d] = dayParam.split("-").map(Number);
+      return new Date(y, m - 1, d);
+    }
+    return new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  });
+
+  const [classes, setClasses] = useState<CalendarClass[]>([]);
+  const [programs, setPrograms] = useState<Program[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
+
+  const [attendingClass, setAttendingClass] = useState<string | null>(null);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [attendanceMap, setAttendanceMap] = useState<Map<string, Set<string>>>(new Map());
+
+  const fetchData = useCallback(async (y: number, m: number) => {
+    setLoading(true);
+    const start = new Date(y, m, 1);
+    const end = new Date(y, m + 1, 0, 23, 59, 59);
+    const [cls, progs] = await Promise.all([
+      getCalendarClasses(start, end),
+      getPrograms(),
+    ]);
+    setClasses(cls);
+    setPrograms(progs);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    fetchData(year, month);
+  }, [year, month, fetchData]);
+
+  useEffect(() => {
+    router.replace(`/scheduling?month=${year}-${String(month + 1).padStart(2, "0")}&day=${dateKey(selectedDay)}`, { scroll: false });
+  }, [year, month, selectedDay, router]);
+
+  const weeks = useMemo(() => getMonthGrid(year, month), [year, month]);
+
+  const classesByDate = useMemo(() => {
+    const map = new Map<string, CalendarClass[]>();
+    for (const c of classes) {
+      const d = c.date instanceof Date ? c.date : new Date(c.date);
+      const k = dateKey(d);
+      if (!map.has(k)) map.set(k, []);
+      map.get(k)!.push(c);
+    }
+    return map;
+  }, [classes]);
+
+  const selectedDayKey = dateKey(selectedDay);
+  const selectedClasses = useMemo(
+    () => (classesByDate.get(selectedDayKey) || []).sort(
+      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
+    ),
+    [classesByDate, selectedDayKey]
+  );
+
+  function goToday() {
+    const now = new Date();
+    setYear(now.getFullYear());
+    setMonth(now.getMonth());
+    setSelectedDay(now);
+  }
+
+  function prevMonth() {
+    setMonth((m) => {
+      if (m === 0) { setYear((y) => y - 1); return 11; }
+      return m - 1;
+    });
+  }
+
+  function nextMonth() {
+    setMonth((m) => {
+      if (m === 11) { setYear((y) => y + 1); return 0; }
+      return m + 1;
+    });
+  }
+
+  async function handleGenerate() {
+    setGenerating(true);
+    try {
+      await generateClassesFromTemplates(selectedDay);
+      await fetchData(year, month);
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function handleCancel(classId: string) {
+    await cancelClass(classId);
+    setClasses((prev) => prev.filter((c) => c.id !== classId));
+  }
+
+  async function openAttendance(classId: string) {
+    if (attendingClass === classId) {
+      setAttendingClass(null);
+      return;
+    }
+    setAttendingClass(classId);
+    const [studs] = await Promise.all([getStudentsForCheckin()]);
+    setStudents(studs);
+    const cls = classes.find((c) => c.id === classId);
+    if (cls) {
+      setAttendanceMap((prev) => {
+        const next = new Map(prev);
+        if (!next.has(classId)) next.set(classId, new Set());
+        return next;
+      });
+    }
+  }
+
+  async function handleCheckIn(classId: string, studentId: string) {
+    try {
+      await recordAttendance(classId, studentId);
+      setAttendanceMap((prev) => {
+        const next = new Map(prev);
+        const set = new Set(next.get(classId) || []);
+        set.add(studentId);
+        next.set(classId, set);
+        return next;
+      });
+      setClasses((prev) =>
+        prev.map((c) =>
+          c.id === classId
+            ? { ...c, _count: { attendance: c._count.attendance + 1 } }
+            : c
+        )
+      );
+    } catch {
+      // likely duplicate — update anyway
+      setAttendanceMap((prev) => {
+        const next = new Map(prev);
+        const set = new Set(next.get(classId) || []);
+        set.add(studentId);
+        next.set(classId, set);
+        return next;
+      });
+    }
+  }
+
+  const checkedIn = attendanceMap.get(attendingClass || "") || new Set();
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-[#1a1a2e]">Scheduling</h1>
           <p className="mt-1 text-sm text-gray-500">
-            {programs.length} program{programs.length !== 1 ? "s" : ""} ·{" "}
-            {classes.length} class{classes.length !== 1 ? "es" : ""} this week
+            {programs.length} program{programs.length !== 1 ? "s" : ""} &middot;{" "}
+            {classes.length} class{classes.length !== 1 ? "es" : ""} this month
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -34,6 +252,12 @@ export default async function SchedulingPage() {
             <Plus className="h-4 w-4" /> New Program
           </Link>
           <Link
+            href="/scheduling/kiosk"
+            className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+          >
+            <UserCheck className="h-4 w-4" /> Kiosk
+          </Link>
+          <Link
             href="/scheduling/attendance"
             className="flex items-center gap-2 rounded-lg bg-[#c53030] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#9b2c2c]"
           >
@@ -42,94 +266,285 @@ export default async function SchedulingPage() {
         </div>
       </div>
 
-      {/* Programs Overview */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {programs.map((program) => (
-          <div
-            key={program.id}
-            className="rounded-xl border border-[#e2e8f0] bg-white p-5 transition-colors hover:border-[#c53030]/30"
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className="h-3 w-3 rounded-full"
-                style={{ backgroundColor: program.color || "#c53030" }}
-              />
-              <h3 className="font-semibold text-[#1a1a2e]">{program.name}</h3>
+      <div className="flex gap-6">
+        {/* ── Month View ── */}
+        <div className="min-w-0 flex-1 rounded-xl border border-[#e2e8f0] bg-white">
+          {/* Month Nav */}
+          <div className="flex items-center justify-between border-b border-[#e2e8f0] px-5 py-3">
+            <div className="flex items-center gap-2">
+              <button
+                onClick={prevMonth}
+                className="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-[#1a1a2e]"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <h2 className="min-w-[180px] text-center text-lg font-semibold text-[#1a1a2e]">
+                {MONTHS[month]} {year}
+              </h2>
+              <button
+                onClick={nextMonth}
+                className="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-[#1a1a2e]"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
             </div>
-            {program.description && (
-              <p className="mt-1 text-sm text-gray-500">{program.description}</p>
-            )}
-            <div className="mt-3 flex flex-wrap gap-2">
-              {program.skillLevel && (
-                <span className="inline-flex rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600">
-                  {program.skillLevel}
-                </span>
-              )}
-              {program.maxStudents && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600">
-                  <Users className="h-3 w-3" /> Limit {program.maxStudents}
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600">
-                <Clock className="h-3 w-3" /> {program.classTemplates.length} weekly
-              </span>
-            </div>
-            {program.classTemplates.length > 0 && (
-              <div className="mt-3 space-y-1 border-t border-[#e2e8f0] pt-3">
-                {program.classTemplates.map((t) => (
-                  <div key={t.id} className="flex items-center justify-between text-xs text-gray-500">
-                    <span>{DAYS[t.dayOfWeek]}</span>
-                    <span>{t.startTime} - {t.endTime}</span>
-                  </div>
-                ))}
-              </div>
-            )}
+            <button
+              onClick={goToday}
+              className="rounded-lg border border-[#e2e8f0] px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+            >
+              Today
+            </button>
           </div>
-        ))}
-      </div>
 
-      {/* Weekly Calendar Grid */}
-      <div className="rounded-xl border border-[#e2e8f0] bg-white">
-        <div className="border-b border-[#e2e8f0] px-6 py-4">
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1a1a2e]">
-            <Calendar className="h-5 w-5 text-[#c53030]" /> This Week
-          </h2>
-        </div>
-        <div className="grid grid-cols-7 divide-x divide-[#e2e8f0]">
-          {classesByDay.map(({ day, dayIndex, classes: dayClasses }) => (
-            <div key={dayIndex} className="min-h-[200px]">
-              <div className="border-b border-[#e2e8f0] bg-gray-50 px-3 py-2 text-center text-xs font-medium uppercase tracking-wider text-gray-500">
-                {day}
+          {/* Day Headers */}
+          <div className="grid grid-cols-7 border-b border-[#e2e8f0]">
+            {DAYS.map((d) => (
+              <div
+                key={d}
+                className="border-r border-[#e2e8f0] bg-gray-50 px-2 py-2 text-center text-xs font-semibold uppercase tracking-wider text-gray-500 last:border-r-0"
+              >
+                {d}
               </div>
-              <div className="space-y-1 p-2">
-                {dayClasses.length === 0 ? (
-                  <p className="px-2 py-4 text-center text-xs text-gray-300">No classes</p>
-                ) : (
-                  dayClasses.map((cls) => (
-                    <div
-                      key={cls.id}
-                      className="rounded-md px-2 py-1.5 text-xs"
-                      style={{
-                        backgroundColor: (cls.program.color || "#c53030") + "15",
-                        borderLeft: `3px solid ${cls.program.color || "#c53030"}`,
-                      }}
-                    >
-                      <p className="font-medium text-[#1a1a2e]">{cls.program.name}</p>
-                      <p className="text-gray-500">
-                        {cls.date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                      </p>
-                      <p className="text-gray-400">
-                        {cls._count.attendance} attending
-                        {cls.instructor?.name && ` · ${cls.instructor.name}`}
-                      </p>
-                    </div>
-                  ))
-                )}
-              </div>
+            ))}
+          </div>
+
+          {/* Grid */}
+          {loading ? (
+            <div className="flex items-center justify-center py-32">
+              <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
             </div>
-          ))}
+          ) : (
+            <div>
+              {weeks.map((week, wi) => (
+                <div key={wi} className="grid grid-cols-7 border-b border-[#e2e8f0] last:border-b-0">
+                  {week.map((day, di) => {
+                    const isToday = day && isSameDay(day, today);
+                    const isSelected = day && isSameDay(day, selectedDay);
+                    const key = day ? dateKey(day) : `empty-${wi}-${di}`;
+                    const dayClasses = day ? classesByDate.get(dateKey(day)) || [] : [];
+
+                    return (
+                      <button
+                        key={key}
+                        disabled={!day}
+                        onClick={() => day && setSelectedDay(day)}
+                        className={cn(
+                          "relative min-h-[100px] border-r border-[#e2e8f0] p-1.5 text-left transition-colors last:border-r-0 hover:bg-gray-50",
+                          !day && "cursor-default bg-gray-50/50",
+                          isSelected && "bg-[#c53030]/5"
+                        )}
+                      >
+                        {day && (
+                          <>
+                            <span
+                              className={cn(
+                                "inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
+                                isToday && "bg-[#c53030] text-white",
+                                isSelected && !isToday && "bg-[#c53030]/10 text-[#c53030]",
+                                !isToday && !isSelected && "text-gray-700"
+                              )}
+                            >
+                              {day.getDate()}
+                            </span>
+                            <div className="mt-1 space-y-0.5">
+                              {dayClasses.slice(0, 3).map((c) => {
+                                const d = c.date instanceof Date ? c.date : new Date(c.date);
+                                return (
+                                  <div
+                                    key={c.id}
+                                    className="truncate rounded px-1 py-0.5 text-[11px] font-medium leading-tight"
+                                    style={{
+                                      backgroundColor: (c.program.color || "#c53030") + "18",
+                                      color: c.program.color || "#c53030",
+                                    }}
+                                  >
+                                    {formatTime(d)} {c.program.name}
+                                  </div>
+                                );
+                              })}
+                              {dayClasses.length > 3 && (
+                                <div className="px-1 text-[10px] text-gray-400">
+                                  +{dayClasses.length - 3} more
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* ── Day Detail Panel ── */}
+        <div className="w-80 shrink-0 rounded-xl border border-[#e2e8f0] bg-white">
+          <div className="border-b border-[#e2e8f0] px-5 py-4">
+            <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
+              {DAYS[selectedDay.getDay()]}
+            </p>
+            <h3 className="text-lg font-semibold text-[#1a1a2e]">
+              {selectedDay.toLocaleDateString("en-US", {
+                month: "long",
+                day: "numeric",
+                year: "numeric",
+              })}
+            </h3>
+          </div>
+
+          <div className="space-y-3 p-4">
+            {selectedClasses.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <CalendarIcon className="mb-2 h-8 w-8 text-gray-300" />
+                <p className="text-sm font-medium text-gray-500">No classes</p>
+                <p className="text-xs text-gray-400">No classes scheduled for this day.</p>
+              </div>
+            ) : (
+              selectedClasses.map((c) => {
+                const d = c.date instanceof Date ? c.date : new Date(c.date);
+                const end = c.endTime instanceof Date ? c.endTime : new Date(c.endTime);
+                const isOpen = attendingClass === c.id;
+                const capacity = c.maxStudents || c.program.maxStudents || null;
+
+                return (
+                  <div
+                    key={c.id}
+                    className="rounded-lg border border-[#e2e8f0] overflow-hidden"
+                  >
+                    <div className="p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: c.program.color || "#c53030" }}
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[#1a1a2e]">
+                              {c.program.name}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleCancel(c.id)}
+                          className="shrink-0 rounded p-0.5 text-gray-300 transition-colors hover:text-red-500"
+                          title="Cancel class"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+                        <span className="flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          {formatTime(d)} &ndash; {formatTime(end)}
+                        </span>
+                        {c.instructor?.name && (
+                          <span className="flex items-center gap-1">
+                            <UserCheck className="h-3 w-3" />
+                            {c.instructor.name}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1">
+                          <Users className="h-3 w-3" />
+                          {c._count.attendance}
+                          {capacity ? ` / ${capacity}` : ""}
+                        </span>
+                      </div>
+
+                      <button
+                        onClick={() => openAttendance(c.id)}
+                        className={cn(
+                          "mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+                          isOpen
+                            ? "border-[#c53030] bg-[#c53030]/5 text-[#c53030]"
+                            : "border-[#e2e8f0] text-gray-600 hover:border-[#c53030]/30 hover:text-[#c53030]"
+                        )}
+                      >
+                        <UserCheck className="h-3.5 w-3.5" />
+                        {isOpen ? "Close Check-in" : "Take Attendance"}
+                      </button>
+                    </div>
+
+                    {isOpen && (
+                      <div className="border-t border-[#e2e8f0] bg-gray-50">
+                        <div className="max-h-48 space-y-0.5 overflow-y-auto p-2">
+                          {students.length === 0 ? (
+                            <p className="px-2 py-4 text-center text-xs text-gray-400">
+                              No active students
+                            </p>
+                          ) : (
+                            students.map((s) => {
+                              const isCheckedIn = checkedIn.has(s.id);
+                              return (
+                                <button
+                                  key={s.id}
+                                  onClick={() => handleCheckIn(c.id, s.id)}
+                                  className={cn(
+                                    "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors",
+                                    isCheckedIn
+                                      ? "bg-green-50 text-green-700"
+                                      : "text-gray-600 hover:bg-white hover:text-[#1a1a2e]"
+                                  )}
+                                >
+                                  <span
+                                    className={cn(
+                                      "h-2 w-2 rounded-full",
+                                      isCheckedIn ? "bg-green-500" : "border border-gray-300"
+                                    )}
+                                  />
+                                  {s.firstName} {s.lastName}
+                                  {isCheckedIn && (
+                                    <span className="ml-auto text-[10px] font-medium text-green-600">
+                                      IN
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+
+            {/* Generate from Templates */}
+            <button
+              onClick={handleGenerate}
+              disabled={generating}
+              className={cn(
+                "flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-[#e2e8f0] px-4 py-3 text-sm font-medium text-gray-500 transition-colors hover:border-[#c53030]/30 hover:text-[#c53030]",
+                generating && "cursor-not-allowed opacity-50"
+              )}
+            >
+              {generating ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Plus className="h-4 w-4" />
+              )}
+              Generate from Templates
+            </button>
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SchedulingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center py-32">
+          <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+        </div>
+      }
+    >
+      <CalendarApp />
+    </Suspense>
   );
 }

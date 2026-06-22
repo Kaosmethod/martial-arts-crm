@@ -8,10 +8,8 @@ export default function LandingPage() {
       <header className="border-b border-[#2a2a4a]">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#c53030] text-sm font-bold">
-              M
-            </div>
-            <span className="text-lg font-semibold">Martial CRM</span>
+            <img src="/logo.svg" alt="MAS" className="h-8 w-8" />
+            <span className="text-lg font-semibold">MAS</span>
           </div>
           <div className="flex items-center gap-4">
             <Link
@@ -35,10 +33,10 @@ export default function LandingPage() {
         <div className="inline-flex items-center gap-2 rounded-full border border-[#c53030]/30 bg-[#c53030]/10 px-4 py-1.5 text-sm text-[#c53030]">
           <Shield className="h-4 w-4" /> Built by a martial artist, for martial arts schools
         </div>
-        <h1 className="mt-6 text-5xl font-bold leading-tight">
+          <h1 className="mt-6 text-5xl font-bold leading-tight">
           CRM, scheduling, billing, & marketing.
           <br />
-          <span className="text-[#c53030]">One flat price. No surprises.</span>
+          <span className="text-[#c53030]">For martial arts schools.</span>
         </h1>
         <p className="mx-auto mt-6 max-w-2xl text-lg text-[#a0aec0]">
           $100/month. Every feature. Unlimited students. No contracts.

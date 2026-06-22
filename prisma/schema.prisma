@@ -258,6 +258,7 @@ model Attendance {
   checkInAt   DateTime @default(now())
   checkInBy   String?  // userId who checked them in
   isOffline   Boolean  @default(false) // synced from offline mode
+  notes       String?  // instructor notes for this attendance
   createdAt   DateTime @default(now())
 
   class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)

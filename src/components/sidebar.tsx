@@ -10,6 +10,7 @@ import {
   Megaphone,
   LayoutDashboard,
   LogOut,
+  ArrowUpRight,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 
@@ -26,11 +27,9 @@ export function Sidebar() {
 
   return (
     <aside className="fixed left-0 top-0 z-40 flex h-screen w-60 flex-col bg-[#1a1a2e] text-[#a0aec0]">
-      <div className="flex items-center gap-2 border-b border-[#2a2a4a] px-6 py-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#c53030] text-sm font-bold text-white">
-          M
-        </div>
-        <span className="text-lg font-semibold text-white">Martial CRM</span>
+      <div className="flex items-center gap-3 border-b border-[#2a2a4a] px-6 py-5">
+        <img src="/logo.svg" alt="MAS" className="h-8 w-8" />
+        <span className="text-lg font-semibold text-white">MAS</span>
       </div>
 
       <nav className="flex-1 space-y-1 px-3 py-4">
@@ -55,9 +54,18 @@ export function Sidebar() {
       </nav>
 
       <div className="border-t border-[#2a2a4a] p-3">
+        <a
+          href="/student-portal/dashboard"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#a0aec0] transition-colors hover:bg-[#2a2a4a] hover:text-white"
+        >
+          <ArrowUpRight className="h-4 w-4" />
+          Student Portal
+        </a>
         <button
           onClick={() => signOut({ redirectTo: "/login" })}
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#a0aec0] transition-colors hover:bg-[#2a2a4a] hover:text-white"
+          className="mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#a0aec0] transition-colors hover:bg-[#2a2a4a] hover:text-white"
         >
           <LogOut className="h-4 w-4" />
           Sign Out

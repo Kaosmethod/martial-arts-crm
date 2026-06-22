@@ -155,16 +155,15 @@ export async function recordAttendance(classId: string, studentId: string, statu
   const session = await auth();
   if (!session?.user?.schoolId) throw new Error("Unauthorized");
 
-  const attendance = await prisma.attendance.create({
-    data: {
-      classId,
-      studentId,
-      status,
-      checkInBy: session.user.id,
-    },
+  const attendance = await prisma.attendance.upsert({
+    where: { classId_studentId: { classId, studentId } },
+    create: { classId, studentId, status, checkInBy: session.user.id },
+    update: { status, checkInBy: session.user.id, checkInAt: new Date() },
   });
 
   revalidatePath("/scheduling");
+  revalidatePath(`/scheduling/attendance/${classId}`);
+  revalidatePath("/scheduling/kiosk");
   return attendance;
 }
 
@@ -174,5 +173,106 @@ export async function getClassAttendance(classId: string) {
     include: {
       student: { select: { id: true, firstName: true, lastName: true } },
     },
+  });
+}
+
+export async function getTodayClasses() {
+  const session = await auth();
+  if (!session?.user?.schoolId) return [];
+
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+
+  const endOfDay = new Date(startOfDay);
+  endOfDay.setDate(endOfDay.getDate() + 1);
+
+  return prisma.class.findMany({
+    where: {
+      program: { schoolId: session.user.schoolId },
+      date: { gte: startOfDay, lt: endOfDay },
+      isCancelled: false,
+    },
+    include: {
+      program: true,
+      instructor: { select: { id: true, name: true } },
+      _count: { select: { attendance: true } },
+      attendance: {
+        select: { id: true, status: true },
+      },
+    },
+    orderBy: { date: "asc" },
+  });
+}
+
+export async function getClassWithAttendance(classId: string) {
+  const session = await auth();
+  if (!session?.user?.schoolId) return null;
+
+  const cls = await prisma.class.findFirst({
+    where: { id: classId, program: { schoolId: session.user.schoolId } },
+    include: {
+      program: true,
+      instructor: { select: { id: true, name: true } },
+      attendance: {
+        include: {
+          student: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              beltHistory: { orderBy: { promotedAt: "desc" }, take: 1 },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!cls) return null;
+
+  const students = await prisma.student.findMany({
+    where: { schoolId: session.user.schoolId, isActive: true },
+    include: {
+      beltHistory: { orderBy: { promotedAt: "desc" }, take: 1 },
+    },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+  });
+
+  return { class: cls, students };
+}
+
+export async function upsertAttendance(
+  classId: string,
+  studentId: string,
+  status: string,
+  notes?: string,
+) {
+  const session = await auth();
+  if (!session?.user?.schoolId) throw new Error("Unauthorized");
+
+  const attendance = await prisma.attendance.upsert({
+    where: { classId_studentId: { classId, studentId } },
+    create: { classId, studentId, status, notes: notes || null, checkInBy: session.user.id },
+    update: { status, notes: notes ?? undefined, checkInBy: session.user.id, checkInAt: new Date() },
+  });
+
+  revalidatePath("/scheduling");
+  revalidatePath(`/scheduling/attendance/${classId}`);
+  revalidatePath("/scheduling/kiosk");
+  return attendance;
+}
+
+export async function getRecentAttendance(limit: number = 10) {
+  const session = await auth();
+  if (!session?.user?.schoolId) return [];
+
+  return prisma.attendance.findMany({
+    where: { class: { program: { schoolId: session.user.schoolId } } },
+    include: {
+      student: { select: { id: true, firstName: true, lastName: true } },
+      class: { select: { id: true, date: true, program: { select: { name: true } } } },
+    },
+    orderBy: { checkInAt: "desc" },
+    take: limit,
   });
 }

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
+  <defs>
+    <linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c53030"/>
+      <stop offset="100%" stop-color="#9b2c2c"/>
+    </linearGradient>
+  </defs>
+  
+  <!-- Open left palm (vertical, fingers up) -->
+  <path d="M90 170 Q88 140 86 120 Q84 100 82 80 Q80 65 84 55 Q88 45 96 45 Q104 45 108 55 Q112 65 110 80" 
+        stroke="url(#m)" stroke-width="4" stroke-linecap="round" fill="none"/>
+  <path d="M82 60 Q78 55 76 50" stroke="url(#m)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  <path d="M80 68 Q76 64 72 60" stroke="url(#m)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  <path d="M80 76 Q74 74 70 72" stroke="url(#m)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  
+  <!-- Right fist (horizontal, inside the palm) -->
+  <ellipse cx="96" cy="95" rx="22" ry="18" stroke="url(#m)" stroke-width="4" fill="none"/>
+  <path d="M80 88 L112 88" stroke="url(#m)" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M78 95 L114 95" stroke="url(#m)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M80 102 L112 102" stroke="url(#m)" stroke-width="3" stroke-linecap="round"/>
+  
+  <!-- Thumb of fist -->
+  <path d="M114 90 Q120 90 122 95 Q124 100 118 102" stroke="url(#m)" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  
+  <!-- Wrapping band (the key visual - wraps around fist and palm) -->
+  <path d="M118 85 C130 80 145 90 148 110 C150 130 140 150 120 155 C100 160 80 155 70 145 C60 135 58 120 62 108" 
+        stroke="#d4a843" stroke-width="3.5" stroke-linecap="round" fill="none" stroke-dasharray="6 4"/>
+  <path d="M130 95 C140 105 142 125 132 140 C122 155 100 158 82 148" 
+        stroke="#d4a843" stroke-width="2.5" stroke-linecap="round" fill="none" stroke-dasharray="4 4"/>
+  
+  <!-- Text -->
+  <text x="100" y="190" text-anchor="middle" font-family="system-ui, sans-serif" font-size="28" font-weight="700" fill="#1a1a2e" letter-spacing="4">MAS</text>
+</svg>

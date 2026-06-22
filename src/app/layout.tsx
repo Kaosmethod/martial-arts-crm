@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Martial CRM",
+  title: "MAS - Martial Arts Software",
   description: "CRM, scheduling, attendance, billing & marketing for martial arts schools",
 };
 

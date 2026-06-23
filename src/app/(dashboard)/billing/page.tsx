@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { getBillingOverview, getMembershipTypes, getInvoices } from "@/lib/actions/billing";
-import { Plus, DollarSign, FileText, Users, AlertTriangle, CreditCard, Calendar } from "lucide-react";
+import { getFamilyGroups } from "@/lib/actions/family";
+import { Plus, DollarSign, FileText, Users, AlertTriangle, CreditCard, Calendar, Percent } from "lucide-react";
+import InvoiceList from "./invoice-list";
 
 const cycleLabels: Record<string, string> = {
   monthly: "/mo",
@@ -8,18 +10,12 @@ const cycleLabels: Record<string, string> = {
   "per-visit": "/visit",
 };
 
-const statusStyles: Record<string, string> = {
-  paid: "bg-green-50 text-green-700",
-  pending: "bg-yellow-50 text-yellow-700",
-  overdue: "bg-red-50 text-red-700",
-  cancelled: "bg-gray-50 text-gray-500",
-};
-
 export default async function BillingPage() {
-  const [overview, membershipTypes, invoices] = await Promise.all([
+  const [overview, membershipTypes, invoices, families] = await Promise.all([
     getBillingOverview(),
     getMembershipTypes(),
     getInvoices(),
+    getFamilyGroups(),
   ]);
 
   const now = new Date();
@@ -73,6 +69,14 @@ export default async function BillingPage() {
         >
           <Plus className="h-4 w-4" /> New Invoice
         </Link>
+      </div>
+
+      {/* Navigation Tabs */}
+      <div className="flex gap-1 rounded-lg bg-gray-100 p-1">
+        <Link href="/billing" className="rounded-md px-4 py-2 text-sm font-medium text-white bg-[#c53030]">Overview</Link>
+        <Link href="/billing/bookkeeping" className="rounded-md px-4 py-2 text-sm font-medium text-gray-700 hover:text-[#1a1a2e]">Bookkeeping</Link>
+        <Link href="/billing/processors" className="rounded-md px-4 py-2 text-sm font-medium text-gray-700 hover:text-[#1a1a2e]">Processors</Link>
+        <Link href="/billing/agreements" className="rounded-md px-4 py-2 text-sm font-medium text-gray-700 hover:text-[#1a1a2e]">Agreements</Link>
       </div>
 
       {/* Stats Cards */}
@@ -146,51 +150,48 @@ export default async function BillingPage() {
             <p className="mt-1 text-xs text-gray-500">Create an invoice to get started.</p>
           </div>
         ) : (
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-[#e2e8f0] bg-gray-50 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                <th className="px-6 py-3">Student</th>
-                <th className="px-6 py-3">Description</th>
-                <th className="px-6 py-3">Amount</th>
-                <th className="px-6 py-3">Status</th>
-                <th className="px-6 py-3">Due Date</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#e2e8f0]">
-              {invoices.map((inv) => (
-                <tr key={inv.id} className="transition-colors hover:bg-gray-50">
-                  <td className="px-6 py-4">
-                    <span className="font-medium text-[#1a1a2e]">
-                      {inv.student.firstName} {inv.student.lastName}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-gray-600">
-                    {inv.description || "—"}
-                  </td>
-                  <td className="px-6 py-4 text-sm font-medium text-[#1a1a2e]">
-                    ${inv.amount.toFixed(2)}
-                  </td>
-                  <td className="px-6 py-4">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        statusStyles[inv.status] || "bg-gray-50 text-gray-600"
-                      }`}
-                    >
-                      {inv.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-sm text-gray-500">
-                    <span className="inline-flex items-center gap-1">
-                      <Calendar className="h-3.5 w-3.5" />
-                      {inv.dueDate.toLocaleDateString()}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <InvoiceList invoices={invoices} />
         )}
       </div>
+
+      {/* Family Discounts */}
+      {families.length > 0 && (
+        <div className="rounded-xl border border-[#e2e8f0] bg-white">
+          <div className="flex items-center justify-between border-b border-[#e2e8f0] px-6 py-4">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1a1a2e]">
+              <Percent className="h-5 w-5 text-[#c53030]" /> Family Discounts
+            </h2>
+            <Link
+              href="/students/families"
+              className="text-sm font-medium text-[#c53030] hover:underline"
+            >
+              Manage Families
+            </Link>
+          </div>
+          <div className="p-6">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {families.filter((f) => f.siblingDiscount != null).length === 0 ? (
+                <p className="col-span-full text-sm text-gray-400">No sibling discounts configured.</p>
+              ) : (
+                families
+                  .filter((f) => f.siblingDiscount != null)
+                  .map((family) => (
+                    <div
+                      key={family.id}
+                      className="rounded-lg border border-[#e2e8f0] p-4"
+                    >
+                      <h3 className="font-semibold text-[#1a1a2e]">{family.name || "Unnamed Family"}</h3>
+                      <p className="mt-1 text-sm text-gray-500">{family._count.members} member{family._count.members !== 1 ? "s" : ""}</p>
+                      <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-700">
+                        <Percent className="h-3 w-3" /> {(family.siblingDiscount! * 100).toFixed(0)}% additional sibling discount
+                      </div>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

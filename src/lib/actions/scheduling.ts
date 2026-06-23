@@ -230,13 +230,30 @@ export async function getClassWithAttendance(classId: string) {
 
   if (!cls) return null;
 
-  const students = await prisma.student.findMany({
-    where: { schoolId: session.user.schoolId, isActive: true },
-    include: {
-      beltHistory: { orderBy: { promotedAt: "desc" }, take: 1 },
-    },
-    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+  const enrolledStudentIds = await prisma.studentProgram.findMany({
+    where: { programId: cls.programId },
+    select: { studentId: true },
   });
+
+  const students = enrolledStudentIds.length > 0
+    ? await prisma.student.findMany({
+        where: {
+          schoolId: session.user.schoolId,
+          isActive: true,
+          id: { in: enrolledStudentIds.map((e) => e.studentId) },
+        },
+        include: {
+          beltHistory: { orderBy: { promotedAt: "desc" }, take: 1 },
+        },
+        orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      })
+    : await prisma.student.findMany({
+        where: { schoolId: session.user.schoolId, isActive: true },
+        include: {
+          beltHistory: { orderBy: { promotedAt: "desc" }, take: 1 },
+        },
+        orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+      });
 
   return { class: cls, students };
 }

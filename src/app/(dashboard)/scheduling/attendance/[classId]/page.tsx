@@ -14,7 +14,25 @@ import {
   Clock,
   User,
   Save,
+  List,
+  Bell,
+  Plus,
+  UserPlus,
+  Search,
+  Loader2,
+  CheckCircle,
+  AlertCircle,
+  Timer,
+  ChevronDown,
 } from "lucide-react";
+import {
+  getWaitlistForClass,
+  addToWaitlist,
+  removeFromWaitlist,
+  processNextFromWaitlist,
+  respondToWaitlistOffer,
+} from "@/lib/actions/waitlist";
+import { getStudents } from "@/lib/actions/students";
 
 type ClassData = Awaited<ReturnType<typeof getClassWithAttendance>>;
 
@@ -53,6 +71,20 @@ export default function ClassAttendancePage({
   const [saving, setSaving] = useState(false);
   const [statuses, setStatuses] = useState<Record<string, string>>({});
 
+  // Waitlist state
+  const [waitlistEntries, setWaitlistEntries] = useState<Awaited<ReturnType<typeof getWaitlistForClass>>>([]);
+  const [showWaitlist, setShowWaitlist] = useState(false);
+  const [showAddToWaitlist, setShowAddToWaitlist] = useState(false);
+  const [allStudents, setAllStudents] = useState<Awaited<ReturnType<typeof getStudents>>>([]);
+  const [studentSearch, setStudentSearch] = useState("");
+  const [processingNotify, setProcessingNotify] = useState(false);
+  const [addingToWaitlist, setAddingToWaitlist] = useState(false);
+
+  async function fetchWaitlist() {
+    const entries = await getWaitlistForClass(classId);
+    setWaitlistEntries(entries);
+  }
+
   useEffect(() => {
     getClassWithAttendance(classId).then((d) => {
       setData(d);
@@ -68,7 +100,42 @@ export default function ClassAttendancePage({
       }
       setLoading(false);
     });
+    fetchWaitlist();
   }, [classId]);
+
+  async function handleAddToWaitlist(studentId: string) {
+    setAddingToWaitlist(true);
+    try {
+      await addToWaitlist(classId, studentId);
+      setShowAddToWaitlist(false);
+      setStudentSearch("");
+      await fetchWaitlist();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Failed to add to waitlist");
+    } finally {
+      setAddingToWaitlist(false);
+    }
+  }
+
+  async function handleRemoveFromWaitlist(entryId: string) {
+    await removeFromWaitlist(entryId);
+    await fetchWaitlist();
+  }
+
+  async function handleNotifyNext() {
+    setProcessingNotify(true);
+    try {
+      await processNextFromWaitlist(classId);
+      await fetchWaitlist();
+    } finally {
+      setProcessingNotify(false);
+    }
+  }
+
+  async function handleRespond(entryId: string, response: string) {
+    await respondToWaitlistOffer(entryId, response);
+    await fetchWaitlist();
+  }
 
   async function handleSave() {
     if (!data) return;
@@ -305,6 +372,199 @@ export default function ClassAttendancePage({
           </div>
         </div>
       )}
+
+      {/* ── Waitlist Section ── */}
+      <div className="rounded-xl border border-[#e2e8f0] bg-white overflow-hidden">
+        <button
+          onClick={() => setShowWaitlist(!showWaitlist)}
+          className="flex w-full items-center justify-between px-6 py-4 transition-colors hover:bg-gray-50"
+        >
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1a1a2e]">
+            <List className="h-5 w-5 text-[#c53030]" /> Waitlist ({waitlistEntries.length})
+          </h2>
+          <div className="flex items-center gap-2">
+            {waitlistEntries.filter((e) => !e.notifiedAt && !e.response).length > 0 && (
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#c53030] text-[10px] font-bold text-white">
+                {waitlistEntries.filter((e) => !e.notifiedAt && !e.response).length}
+              </span>
+            )}
+            <ChevronDown className={cn("h-4 w-4 text-gray-400 transition-transform", showWaitlist && "rotate-180")} />
+          </div>
+        </button>
+
+        {showWaitlist && (
+          <div className="border-t border-[#e2e8f0] p-4 space-y-4">
+            {/* Actions */}
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  getStudents().then(setAllStudents);
+                  setShowAddToWaitlist(true);
+                }}
+                className="flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] px-3 py-2 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50"
+              >
+                <UserPlus className="h-3.5 w-3.5" /> Add to Waitlist
+              </button>
+              <button
+                onClick={handleNotifyNext}
+                disabled={processingNotify || waitlistEntries.filter((e) => !e.notifiedAt && !e.response).length === 0}
+                className="flex items-center gap-1.5 rounded-lg bg-[#c53030] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[#9b2c2c] disabled:opacity-50"
+              >
+                {processingNotify ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Bell className="h-3.5 w-3.5" />
+                )}
+                Notify Next
+              </button>
+            </div>
+
+            {/* Add to Waitlist Modal */}
+            {showAddToWaitlist && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+                <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+                  <div className="mb-4 flex items-center justify-between">
+                    <h3 className="text-lg font-semibold text-[#1a1a2e]">Add to Waitlist</h3>
+                    <button onClick={() => { setShowAddToWaitlist(false); setStudentSearch(""); }}>
+                      <X className="h-5 w-5 text-gray-400" />
+                    </button>
+                  </div>
+                  <div className="relative mb-4">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                    <input
+                      type="text"
+                      value={studentSearch}
+                      onChange={(e) => setStudentSearch(e.target.value)}
+                      className="block w-full rounded-lg border border-[#e2e8f0] pl-9 pr-3 py-2 text-sm focus:border-[#c53030] focus:outline-none focus:ring-1 focus:ring-[#c53030]"
+                      placeholder="Search students..."
+                      autoFocus
+                    />
+                  </div>
+                  <div className="max-h-60 space-y-1 overflow-y-auto">
+                    {allStudents
+                      .filter(
+                        (s) =>
+                          s.isActive &&
+                          (`${s.firstName} ${s.lastName}`.toLowerCase().includes(studentSearch.toLowerCase()) ||
+                            s.email?.toLowerCase().includes(studentSearch.toLowerCase()))
+                      )
+                      .slice(0, 20)
+                      .map((s) => {
+                        const alreadyOnList = waitlistEntries.some(
+                          (e) => e.studentId === s.id && !e.response
+                        );
+                        return (
+                          <button
+                            key={s.id}
+                            onClick={() => !alreadyOnList && handleAddToWaitlist(s.id)}
+                            disabled={alreadyOnList || addingToWaitlist}
+                            className={cn(
+                              "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors",
+                              alreadyOnList
+                                ? "cursor-not-allowed text-gray-400"
+                                : "text-[#1a1a2e] hover:bg-gray-50"
+                            )}
+                          >
+                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-xs font-bold text-gray-500">
+                              {s.firstName.charAt(0)}{s.lastName.charAt(0)}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="truncate font-medium">{s.firstName} {s.lastName}</p>
+                              {s.email && <p className="truncate text-xs text-gray-400">{s.email}</p>}
+                            </div>
+                            {alreadyOnList && (
+                              <span className="text-xs text-gray-400">On list</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    {allStudents.filter((s) =>
+                      `${s.firstName} ${s.lastName}`.toLowerCase().includes(studentSearch.toLowerCase())
+                    ).length === 0 && (
+                      <p className="py-4 text-center text-sm text-gray-400">No students found</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Waitlist Entries */}
+            {waitlistEntries.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8 text-center">
+                <List className="mb-2 h-8 w-8 text-gray-300" />
+                <p className="text-sm font-medium text-gray-500">No one on the waitlist</p>
+                <p className="text-xs text-gray-400">Add students when the class is full.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {waitlistEntries.map((entry) => {
+                  const statusLabel = entry.response
+                    ? entry.response === "accepted" ? "Accepted" : entry.response === "declined" ? "Declined" : "Expired"
+                    : entry.notifiedAt ? "Notified" : "Waiting";
+
+                  const statusColor = entry.response === "accepted"
+                    ? "bg-green-50 text-green-700 border-green-200"
+                    : entry.response === "declined"
+                    ? "bg-red-50 text-red-600 border-red-200"
+                    : entry.response === "expired"
+                    ? "bg-gray-50 text-gray-500 border-gray-200"
+                    : entry.notifiedAt
+                    ? "bg-amber-50 text-amber-700 border-amber-200"
+                    : "bg-blue-50 text-blue-700 border-blue-200";
+
+                  return (
+                    <div
+                      key={entry.id}
+                      className={`flex items-center gap-3 rounded-lg border p-3 ${statusColor}`}
+                    >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/80 text-xs font-bold text-gray-600">
+                        {entry.student.firstName.charAt(0)}{entry.student.lastName.charAt(0)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium">
+                          {entry.student.firstName} {entry.student.lastName}
+                        </p>
+                        <p className="text-xs opacity-75">
+                          Added {new Date(entry.createdAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center rounded-full bg-white/60 px-2 py-0.5 text-xs font-medium capitalize">
+                          {statusLabel}
+                        </span>
+                        {!entry.notifiedAt && !entry.response && (
+                          <button
+                            onClick={() => handleRemoveFromWaitlist(entry.id)}
+                            className="rounded p-1 text-gray-400 hover:text-red-500"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {entry.notifiedAt && !entry.response && (
+                          <div className="flex gap-1">
+                            <button
+                              onClick={() => handleRespond(entry.id, "accepted")}
+                              className="rounded-lg bg-green-500 px-2 py-1 text-[10px] font-medium text-white hover:bg-green-600"
+                            >
+                              Accept
+                            </button>
+                            <button
+                              onClick={() => handleRespond(entry.id, "declined")}
+                              className="rounded-lg bg-red-500 px-2 py-1 text-[10px] font-medium text-white hover:bg-red-600"
+                            >
+                              Decline
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Fixed save bar */}
       <div className="fixed bottom-0 left-0 right-0 border-t border-[#e2e8f0] bg-white p-4 ml-60">

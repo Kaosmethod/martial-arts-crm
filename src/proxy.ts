@@ -3,11 +3,13 @@ import { NextResponse } from "next/server";
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
-  const publicPaths = ["/login", "/"];
+  const publicPaths = ["/login"];
   if (
     !req.auth &&
     !publicPaths.includes(pathname) &&
-    !pathname.startsWith("/student-portal")
+    !pathname.startsWith("/student-portal") &&
+    !pathname.startsWith("/embed") &&
+    !pathname.startsWith("/bookkeeper")
   ) {
     return NextResponse.redirect(new URL("/login", req.url));
   }

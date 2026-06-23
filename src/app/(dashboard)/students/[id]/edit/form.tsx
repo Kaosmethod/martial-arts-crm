@@ -10,6 +10,7 @@ export function EditStudentForm({ student }: { student: NonNullable<Student> }) 
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -31,8 +32,8 @@ export function EditStudentForm({ student }: { student: NonNullable<Student> }) 
     try {
       await updateStudent(student.id, data);
       router.push(`/students/${student.id}`);
-    } catch {
-      alert("Failed to update student");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update student");
       setSaving(false);
     }
   }
@@ -53,6 +54,9 @@ export function EditStudentForm({ student }: { student: NonNullable<Student> }) 
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 rounded-xl border border-[#e2e8f0] bg-white p-8">
+        {error && (
+          <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+        )}
       <div className="grid gap-6 sm:grid-cols-2">
         <div>
           <label className="block text-sm font-medium text-gray-700">First Name *</label>

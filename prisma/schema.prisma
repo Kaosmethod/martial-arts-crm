@@ -72,11 +72,25 @@ model School {
   users       User[]
   students    Student[]
   programs    Program[]
-  memberships MembershipType[]
-  campaigns   Campaign[]
-  segments    Segment[]
-  leads       Lead[]
-  referrals   Referral[]
+  memberships      MembershipType[]
+  campaigns        Campaign[]
+  segments         Segment[]
+  leads            Lead[]
+  referrals        Referral[]
+  bookkeepers       Bookkeeper[]
+  paymentProcessor  PaymentProcessor?
+  chartOfAccounts   ChartOfAccount[]
+  journalEntries    JournalEntry[]
+  branding          SchoolBranding?
+  leadCaptureForm   LeadCaptureForm?
+  documentTemplates DocumentTemplate[]
+  generatedDocuments GeneratedDocument[]
+  curriculumItems   CurriculumItem[]
+  videos            Video[]
+  dunningRules      DunningRule[]
+  families          Family[]
+  atRiskFlags       AtRiskFlag[]
+  belts             SchoolBelt[]
 }
 
 // ─── Students ────────────────────────────────────────────────────────
@@ -94,6 +108,7 @@ model Student {
   medicalFlags     String?   // JSON array of flags
   isActive         Boolean   @default(true)
   joinDate         DateTime @default(now())
+  trialEndsAt      DateTime? // trial expiry — null means not on trial
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -107,7 +122,15 @@ model Student {
   invoices     Invoice[]
   leads        Lead[]
   waitlists    WaitlistEntry[]
-  referralsGiven Referral[]      @relation("Referrer")
+  referralsGiven  Referral[]       @relation("Referrer")
+  billingAgreement   BillingAgreement?
+  dropInCharges      DropInCharge[]
+  generatedDocuments GeneratedDocument[]
+  programs     StudentProgram[]
+  curriculumProgress StudentCurriculumProgress[]
+  fitnessBenchmarks  FitnessBenchmark[]
+  certificates       BeltCertificate[]
+  atRiskFlags        AtRiskFlag[]
 
   familyId String?
   familyGroup Family? @relation(fields: [familyId], references: [id])
@@ -116,11 +139,13 @@ model Student {
 }
 
 model Family {
-  id        String   @id @default(cuid())
-  name      String?
-  schoolId  String
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  name            String?
+  schoolId        String
+  siblingDiscount Float?   // percentage off for additional siblings (e.g. 0.1 = 10%)
+  createdAt       DateTime @default(now())
 
+  school  School    @relation(fields: [schoolId], references: [id])
   members Student[]
 }
 
@@ -134,7 +159,8 @@ model BeltProgression {
   promotedAt  DateTime @default(now())
   createdAt   DateTime @default(now())
 
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  student     Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  certificate BeltCertificate?
 
   @@index([studentId])
   @@index([rank, discipline])
@@ -199,6 +225,7 @@ model Program {
   school       School            @relation(fields: [schoolId], references: [id])
   classTemplates ClassTemplate[]
   classes      Class[]
+  enrollments  StudentProgram[]
 
   @@index([schoolId])
 }
@@ -233,21 +260,28 @@ model Class {
   program    Program        @relation(fields: [programId], references: [id])
   template   ClassTemplate? @relation(fields: [templateId], references: [id])
   instructor User?          @relation(fields: [instructorId], references: [id])
-  attendance Attendance[]
-  waitlist   WaitlistEntry[]
+  attendance     Attendance[]
+  waitlist       WaitlistEntry[]
+  dropInCharges  DropInCharge[]
 
   @@index([programId, date])
   @@index([date])
 }
 
 model WaitlistEntry {
-  id        String   @id @default(cuid())
-  classId   String
-  studentId String
-  createdAt DateTime @default(now())
+  id            String    @id @default(cuid())
+  classId       String
+  studentId     String
+  notifiedAt    DateTime? // when they were offered a spot
+  respondedAt   DateTime? // when they accepted/declined
+  response      String?   // accepted, declined, expired
+  createdAt     DateTime  @default(now())
 
   class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
   student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([classId])
+  @@index([studentId])
 }
 
 model Attendance {
@@ -261,8 +295,9 @@ model Attendance {
   notes       String?  // instructor notes for this attendance
   createdAt   DateTime @default(now())
 
-  class   Class   @relation(fields: [classId], references: [id], onDelete: Cascade)
-  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  class          Class           @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student        Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  dropInCharges  DropInCharge[]
 
   @@unique([classId, studentId])
   @@index([studentId])
@@ -281,8 +316,10 @@ model MembershipType {
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
 
-  school     School              @relation(fields: [schoolId], references: [id])
-  memberships StudentMembership[]
+  school             School               @relation(fields: [schoolId], references: [id])
+  memberships        StudentMembership[]
+  billingAgreements  BillingAgreement[]
+  trialSettings      CampaignTrialSettings[]
 }
 
 model StudentMembership {
@@ -310,11 +347,13 @@ model Invoice {
   status          String   @default("pending") // pending, paid, overdue, cancelled
   dueDate         DateTime
   paidAt          DateTime?
-  invoiceType     String   @default("tuition") // tuition, belt-testing, merchandise
+  invoiceType     String   @default("tuition") // tuition, belt-testing, merchandise, drop-in
   createdAt       DateTime @default(now())
 
   student   Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
   lineItems InvoiceLineItem[]
+  payments  Payment[]
+  dunningAttempts DunningAttempt[]
 
   @@index([studentId])
   @@index([status])
@@ -348,6 +387,7 @@ model Campaign {
   schoolId    String
   name        String
   type        String    // lifecycle, nurture, promotional
+  category    String?   // trial, after-school, summer-camp, promotional, lifecycle — marketing campaign type
   channel     String    // email, sms, both
   subject     String?
   content     String?   // JSON — email/SMS body with templates
@@ -356,8 +396,25 @@ model Campaign {
   sentAt      DateTime?
   createdAt   DateTime  @default(now())
 
-  school    School    @relation(fields: [schoolId], references: [id])
-  segments  Segment[]
+  school       School                @relation(fields: [schoolId], references: [id])
+  segments     Segment[]
+  trialSettings CampaignTrialSettings?
+  leadForms    LeadCaptureForm[]
+  logs         CampaignLog[]
+}
+
+model CampaignLog {
+  id         String   @id @default(cuid())
+  campaignId String
+  studentId  String?
+  type       String   // opened, clicked, converted, triggered, winback
+  metadata   String?  // JSON — extra info
+  createdAt  DateTime @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([campaignId, type])
 }
 
 model Lead {
@@ -389,4 +446,378 @@ model Referral {
 
   school   School  @relation(fields: [schoolId], references: [id])
   referrer Student @relation("Referrer", fields: [referrerId], references: [id])
+}
+
+// ─── Bookkeeping ──────────────────────────────────────────────────────
+model ChartOfAccount {
+  id            String   @id @default(cuid())
+  schoolId      String
+  accountNumber String?
+  name          String
+  type          String   // asset, liability, equity, revenue, expense
+  subtype       String?  // current-asset, fixed-asset, tuition-revenue, etc.
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+
+  school       School            @relation(fields: [schoolId], references: [id])
+  journalLines JournalLineItem[]
+
+  @@index([schoolId])
+  @@index([type])
+}
+
+model JournalEntry {
+  id          String   @id @default(cuid())
+  schoolId    String
+  reference   String?  // invoice ID, payment ID, etc.
+  description String
+  entryDate   DateTime
+  createdAt   DateTime @default(now())
+
+  school School            @relation(fields: [schoolId], references: [id])
+  lines  JournalLineItem[]
+
+  @@index([schoolId])
+  @@index([entryDate])
+}
+
+model JournalLineItem {
+  id             String   @id @default(cuid())
+  journalEntryId String
+  accountId      String
+  amount         Float    // always positive
+  type           String   // debit or credit
+  description    String?
+
+  journalEntry JournalEntry    @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  account      ChartOfAccount @relation(fields: [accountId], references: [id])
+
+  @@index([journalEntryId])
+  @@index([accountId])
+}
+
+// ─── Payment Processing ───────────────────────────────────────────────
+model PaymentProcessor {
+  id        String   @id @default(cuid())
+  schoolId  String   @unique
+  provider  String   // paypal, stripe, custom
+  config    String   // JSON — keys, secrets, webhook IDs
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  school   School    @relation(fields: [schoolId], references: [id])
+  payments Payment[]
+}
+
+model Payment {
+  id            String   @id @default(cuid())
+  invoiceId     String
+  amount        Float
+  method        String   // paypal, stripe, cash, check, manual
+  processorId   String?
+  transactionId String?  // external processor transaction ID
+  status        String   @default("completed") // completed, pending, failed, refunded
+  paidAt        DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  invoice   Invoice           @relation(fields: [invoiceId], references: [id])
+  processor PaymentProcessor? @relation(fields: [processorId], references: [id])
+
+  @@index([invoiceId])
+}
+
+model BillingAgreement {
+  id               String   @id @default(cuid())
+  studentId        String   @unique
+  membershipTypeId String
+  agreeDate        DateTime @default(now())
+  billingDay       Int?     // day of month for billing (null = per-visit)
+  status           String   @default("active") // active, paused, cancelled
+  autoBill         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  student        Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  membershipType MembershipType @relation(fields: [membershipTypeId], references: [id])
+
+  @@index([status])
+}
+
+model DropInCharge {
+  id           String   @id @default(cuid())
+  studentId    String
+  classId      String
+  attendanceId String
+  amount       Float
+  acknowledged Boolean  @default(false) // student acknowledged charge at kiosk
+  invoiced     Boolean  @default(false)  // converted to invoice line item
+  createdAt    DateTime @default(now())
+
+  student    Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  class      Class      @relation(fields: [classId], references: [id], onDelete: Cascade)
+  attendance Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, invoiced])
+}
+
+model Bookkeeper {
+  id        String    @id @default(cuid())
+  schoolId  String
+  name      String
+  email     String    @unique
+  password  String    // hashed
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  lastLogin DateTime?
+
+  school School @relation(fields: [schoolId], references: [id])
+
+  @@index([schoolId])
+}
+
+// ─── School Branding ──────────────────────────────────────────────────
+model SchoolBranding {
+  id           String @id @default(cuid())
+  schoolId     String @unique
+  logoUrl      String?
+  primaryColor String @default("#1a1a2e")
+  accentColor  String @default("#c53030")
+  faviconUrl   String?
+  kioskPin     String?
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+}
+
+// ─── School Belt / Sash Configuration ──────────────────────────────
+model SchoolBelt {
+  id         String  @id @default(cuid())
+  schoolId   String
+  discipline String  // bjj, karate, tkd, etc. — or "general" for shared
+  name       String  // e.g. "White", "Yellow", "Blue"
+  color      String  @default("#ffffff") // hex color for UI display
+  sortOrder  Int     @default(0) // 0 = lowest rank
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, discipline, name])
+  @@index([schoolId, discipline])
+}
+
+model StudentProgram {
+  id        String   @id @default(cuid())
+  studentId String
+  programId String
+  enrolledAt DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  program Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, programId])
+  @@index([studentId])
+  @@index([programId])
+}
+
+// ─── Campaign Trial Settings ──────────────────────────────────────────
+model CampaignTrialSettings {
+  id                        String  @id @default(cuid())
+  campaignId                String  @unique
+  trialDays                 Int     @default(30)
+  autoConvert               Boolean @default(true)
+  convertToMembershipTypeId String?
+  maxStudents               Int?
+
+  campaign   Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  membership MembershipType? @relation(fields: [convertToMembershipTypeId], references: [id])
+}
+
+// ─── Lead Capture Widget ──────────────────────────────────────────────
+model LeadCaptureForm {
+  id          String  @id @default(cuid())
+  schoolId    String  @unique
+  title       String  @default("Start Your Free Trial")
+  description String? @default("Sign up for a free class and experience our martial arts program!")
+  buttonText  String  @default("Sign Up Free")
+  fields      String  @default("[\"firstName\",\"lastName\",\"email\",\"phone\"]") // JSON
+  redirectUrl String?
+  campaignId  String?
+  isActive    Boolean @default(true)
+  createdAt   DateTime @default(now())
+
+  school   School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  campaign Campaign? @relation(fields: [campaignId], references: [id])
+}
+
+// ─── Document Templates ───────────────────────────────────────────────
+model DocumentTemplate {
+  id        String   @id @default(cuid())
+  schoolId  String
+  name      String   // "Waiver", "Membership Contract", "Trial Agreement"
+  type      String   // waiver, contract, agreement
+  content   String   // HTML with {{placeholders}}
+  isBuiltIn Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  school     School              @relation(fields: [schoolId], references: [id])
+  documents  GeneratedDocument[]
+
+  @@index([schoolId])
+}
+
+model GeneratedDocument {
+  id            String    @id @default(cuid())
+  schoolId      String
+  studentId     String
+  templateId    String
+  filledContent String    // HTML with placeholders replaced
+  signedAt      DateTime?
+  signatureData String?   // JSON
+  createdAt     DateTime  @default(now())
+
+  school   School           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  student  Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  template DocumentTemplate @relation(fields: [templateId], references: [id])
+
+  @@index([schoolId])
+  @@index([studentId])
+}
+
+// ─── Curriculum Mapping ────────────────────────────────────────────────
+model CurriculumItem {
+  id          String   @id @default(cuid())
+  schoolId    String
+  discipline  String   // bjj, muay-thai, karate, tkd, judo
+  rank        String   // white, blue, etc.
+  title       String   // "Armbar from guard", "Round kick technique"
+  description String?
+  category    String?  // technique, drill, requirement, milestone
+  videoId     String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  school   School                       @relation(fields: [schoolId], references: [id])
+  video    Video?                        @relation(fields: [videoId], references: [id])
+  progress StudentCurriculumProgress[]
+
+  @@index([schoolId, discipline, rank])
+  @@index([schoolId])
+}
+
+model StudentCurriculumProgress {
+  id              String   @id @default(cuid())
+  studentId       String
+  curriculumItemId String
+  status          String   @default("completed") // completed, in-progress, needs-review
+  completedAt     DateTime @default(now())
+  instructorNote  String?
+  createdAt       DateTime @default(now())
+
+  student Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  item    CurriculumItem @relation(fields: [curriculumItemId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, curriculumItemId])
+  @@index([studentId])
+}
+
+// ─── Video Library ──────────────────────────────────────────────────────
+model Video {
+  id          String   @id @default(cuid())
+  schoolId    String
+  title       String
+  description String?
+  url         String
+  sourceType  String   @default("url") // "url" or "upload"
+  thumbnailUrl String?
+  duration    Int?     // seconds
+  disciplines String?  // JSON array of disciplines
+  ranks       String?  // JSON array of ranks
+  visibility  String   @default("students") // students, staff, public
+  createdAt   DateTime @default(now())
+
+  school         School              @relation(fields: [schoolId], references: [id])
+  curriculumItems CurriculumItem[]
+
+  @@index([schoolId])
+}
+
+// ─── Fitness Benchmarking ──────────────────────────────────────────────
+model FitnessBenchmark {
+  id          String   @id @default(cuid())
+  studentId   String
+  metric      String   // pushups, situps, run-1mile, flexibility, pullups, etc.
+  value       Float
+  unit        String   // reps, seconds, inches, etc.
+  measuredAt  DateTime @default(now())
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@index([studentId, metric])
+}
+
+// ─── Belt Certificates ────────────────────────────────────────────────
+model BeltCertificate {
+  id            String   @id @default(cuid())
+  studentId     String
+  promotionId   String   @unique
+  certificateData String // JSON — rendered HTML or PDF data
+  issuedAt      DateTime @default(now())
+  verified      Boolean  @default(false)
+  shareToken    String?  @unique // for shareable links
+  createdAt     DateTime @default(now())
+
+  student   Student         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  promotion BeltProgression @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+}
+
+// ─── Automated Dunning ──────────────────────────────────────────────────
+model DunningRule {
+  id               String   @id @default(cuid())
+  schoolId         String
+  name             String   @default("Default Dunning")
+  isActive         Boolean  @default(true)
+  waitDays         Int      @default(3)  // days after due date before first attempt
+  maxAttempts      Int      @default(4)  // total retry attempts
+  retryIntervalDays Int     @default(3)  // days between retries
+  sendSmsReminder  Boolean  @default(true)
+  sendEmailReminder Boolean @default(true)
+  createdAt        DateTime @default(now())
+
+  school School @relation(fields: [schoolId], references: [id])
+}
+
+model DunningAttempt {
+  id           String   @id @default(cuid())
+  invoiceId    String
+  attemptNumber Int
+  attemptedAt  DateTime @default(now())
+  method       String   // auto-retry, sms, email
+  success      Boolean  @default(false)
+  responseData String?  // JSON — processor response
+  createdAt    DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+}
+
+// ─── Churn Detection / At-Risk Flags ──────────────────────────────────
+model AtRiskFlag {
+  id          String   @id @default(cuid())
+  studentId   String
+  schoolId    String
+  reason      String   // low-attendance, missed-belt, unpaid-invoice, payment-failure, etc.
+  score       Float    // risk score 0-100
+  note        String?  // human-readable explanation
+  dismissedAt DateTime? // when staff dismissed it
+  createdAt   DateTime @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  school  School  @relation(fields: [schoolId], references: [id])
+
+  @@index([studentId])
+  @@index([schoolId, dismissedAt])
 }

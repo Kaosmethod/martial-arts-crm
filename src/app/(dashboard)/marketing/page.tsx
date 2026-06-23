@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getCampaigns, getLeads, getReferrals, getSegments } from "@/lib/actions/marketing";
-import { Plus, Megaphone, UserPlus, Gift, Target, Mail, Clock, CheckCircle } from "lucide-react";
+import { Plus, Megaphone, UserPlus, Gift, Target, Mail, Clock, CheckCircle, Globe } from "lucide-react";
 
 const statusColors: Record<string, string> = {
   draft: "bg-gray-100 text-gray-600",
@@ -98,6 +98,14 @@ export default async function MarketingPage() {
           <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1a1a2e]">
             <Mail className="h-5 w-5 text-[#c53030]" /> Campaigns
           </h2>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/marketing/lead-capture"
+              className="flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50"
+            >
+              <Globe className="h-3.5 w-3.5" /> Lead Capture
+            </Link>
+          </div>
         </div>
         {campaigns.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12">
@@ -110,8 +118,13 @@ export default async function MarketingPage() {
             {campaigns.map((campaign) => (
               <div key={campaign.id} className="flex items-center justify-between px-6 py-4 transition-colors hover:bg-gray-50">
                 <div className="flex-1">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
                     <h3 className="font-medium text-[#1a1a2e]">{campaign.name}</h3>
+                    {campaign.category && (
+                      <span className="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-xs font-medium capitalize text-purple-700">
+                        {campaign.category.replace("-", " ")}
+                      </span>
+                    )}
                     <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${statusColors[campaign.status] || "bg-gray-100 text-gray-600"}`}>
                       {campaign.status}
                     </span>

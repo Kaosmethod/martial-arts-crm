@@ -59,6 +59,10 @@ export async function getBeltTestingConfig(discipline: string) {
   return BELT_CONFIGS[discipline] || BELT_CONFIGS["bjj"];
 }
 
+export async function getRankOrder(discipline: string): Promise<string[]> {
+  return (BELT_CONFIGS[discipline] || BELT_CONFIGS["bjj"]).map((c) => c.rank);
+}
+
 export async function getEligibleStudents(discipline: string) {
   const session = await auth();
   if (!session?.user?.schoolId) return [];
@@ -82,11 +86,11 @@ export async function getEligibleStudents(discipline: string) {
     const currentRank = student.beltHistory[0];
     if (!currentRank) {
       const firstConfig = configs[0];
-      if (!firstConfig || firstConfig.monthsRequired > 0) return false;
+      if (!firstConfig) return false;
       const monthsSinceJoin =
         (now.getTime() - student.joinDate.getTime()) /
         (1000 * 60 * 60 * 24 * 30.44);
-      return monthsSinceJoin >= firstConfig.monthsRequired;
+      return monthsSinceJoin >= Math.max(1, firstConfig.monthsRequired);
     }
 
     const rankIndex = rankOrder.indexOf(currentRank.rank);
@@ -107,6 +111,19 @@ export async function triggerBeltTestInvoice(
 ) {
   const session = await auth();
   if (!session?.user?.schoolId) throw new Error("Unauthorized");
+
+  let foundRank = false;
+  let feeValid = false;
+  for (const configs of Object.values(BELT_CONFIGS)) {
+    for (const c of configs) {
+      if (c.rank === rank) {
+        foundRank = true;
+        if (c.fee === fee) feeValid = true;
+      }
+    }
+  }
+  if (!foundRank) throw new Error(`Invalid rank "${rank}"`);
+  if (!feeValid) throw new Error(`Fee $${fee} does not match configured fee for rank "${rank}"`);
 
   const invoice = await prisma.invoice.create({
     data: {
@@ -131,6 +148,28 @@ export async function recordPromotion(
 ) {
   const session = await auth();
   if (!session?.user?.schoolId) throw new Error("Unauthorized");
+
+  const configs = BELT_CONFIGS[discipline] || BELT_CONFIGS["bjj"];
+  const rankOrder = configs.map((c) => c.rank);
+  const newRankIndex = rankOrder.indexOf(rank);
+  if (newRankIndex < 0) throw new Error(`Invalid rank "${rank}" for discipline "${discipline}"`);
+
+  const lastPromotion = await prisma.beltProgression.findFirst({
+    where: { studentId, discipline },
+    orderBy: { promotedAt: "desc" },
+  });
+
+  if (lastPromotion) {
+    const prevRankIndex = rankOrder.indexOf(lastPromotion.rank);
+    if (prevRankIndex < 0) throw new Error(`Previous rank "${lastPromotion.rank}" not recognized`);
+    if (newRankIndex !== prevRankIndex + 1) {
+      throw new Error(`Cannot skip ranks. Next rank should be "${configs[prevRankIndex + 1]?.label || "unknown"}"`);
+    }
+  } else {
+    if (newRankIndex !== 0) {
+      throw new Error(`First promotion must be the first rank: "${configs[0].label}"`);
+    }
+  }
 
   const promotion = await prisma.beltProgression.create({
     data: { studentId, rank, discipline, promotedBy },

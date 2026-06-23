@@ -55,7 +55,7 @@ export async function createMembershipType(
   return membershipType;
 }
 
-export async function getInvoices() {
+export async function getInvoices(skip = 0, take = 50) {
   const session = await auth();
   if (!session?.user?.schoolId) return [];
 
@@ -65,6 +65,8 @@ export async function getInvoices() {
       student: { select: { id: true, firstName: true, lastName: true } },
     },
     orderBy: { createdAt: "desc" },
+    skip,
+    take,
   });
 }
 
@@ -85,8 +87,36 @@ export async function createInvoice(
       amount: parsed.amount,
       description: parsed.description,
       dueDate: new Date(parsed.dueDate),
+      invoiceType: "tuition",
+      lineItems: {
+        create: [{ label: parsed.description, amount: parsed.amount, quantity: 1 }],
+      },
     },
   });
+
+  // Auto-create journal entry
+  const tuitionAccount = await prisma.chartOfAccount.findFirst({
+    where: { schoolId: session.user.schoolId, accountNumber: "4010" },
+  });
+  const arAccount = await prisma.chartOfAccount.findFirst({
+    where: { schoolId: session.user.schoolId, accountNumber: "1100" },
+  });
+  if (tuitionAccount && arAccount) {
+    await prisma.journalEntry.create({
+      data: {
+        schoolId: session.user.schoolId,
+        reference: `INV-${invoice.id}`,
+        description: `Invoice: ${parsed.description}`,
+        entryDate: new Date(),
+        lines: {
+          create: [
+            { accountId: arAccount.id, amount: parsed.amount, type: "debit", description: "Tuition receivable" },
+            { accountId: tuitionAccount.id, amount: parsed.amount, type: "credit", description: "Tuition revenue" },
+          ],
+        },
+      },
+    });
+  }
 
   revalidatePath("/billing");
   return invoice;
@@ -98,6 +128,16 @@ export async function getBillingOverview() {
     return { totalRevenue: 0, openInvoices: 0, overdueCount: 0, activeMemberships: 0 };
   }
 
+  // Auto-transition overdue invoices
+  await prisma.invoice.updateMany({
+    where: {
+      student: { schoolId: session.user.schoolId },
+      status: "pending",
+      dueDate: { lt: new Date() },
+    },
+    data: { status: "overdue" },
+  });
+
   const [revenueResult, openInvoices, overdueInvoices, activeMemberships] = await Promise.all([
     prisma.invoice.aggregate({
       where: { student: { schoolId: session.user.schoolId }, status: "paid" },
@@ -107,11 +147,7 @@ export async function getBillingOverview() {
       where: { student: { schoolId: session.user.schoolId }, status: "pending" },
     }),
     prisma.invoice.count({
-      where: {
-        student: { schoolId: session.user.schoolId },
-        status: { in: ["pending", "overdue"] },
-        dueDate: { lt: new Date() },
-      },
+      where: { student: { schoolId: session.user.schoolId }, status: "overdue" },
     }),
     prisma.studentMembership.count({
       where: {

@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getStudent } from "@/lib/actions/students";
 import { auth } from "@/lib/auth";
-import { ArrowLeft, Mail, Phone, AlertTriangle, Award, Users, FileText, Swords, CreditCard, StickyNote } from "lucide-react";
+import { ArrowLeft, Mail, Phone, AlertTriangle, Award, Users, FileText, Swords, CreditCard, StickyNote, ClipboardList, Activity, ScrollText } from "lucide-react";
+import FitnessSection from "@/components/FitnessSection";
+import { PromoteButton } from "@/components/PromoteButton";
 
 const beltColors: Record<string, string> = {
   white: "text-gray-300",
@@ -22,6 +24,11 @@ const beltBgColors: Record<string, string> = {
   red: "bg-red-100",
 };
 
+function safeParseMedicalFlags(val: string | null): string[] {
+  if (!val) return [];
+  try { return JSON.parse(val); } catch { return [val]; }
+}
+
 export default async function StudentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await auth();
@@ -29,7 +36,9 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
 
   if (!student) notFound();
 
-  const medicalFlags = student.medicalFlags ? JSON.parse(student.medicalFlags) : [];
+  const medicalFlags = safeParseMedicalFlags(student.medicalFlags);
+  const beltsList = ("belts" in student && Array.isArray((student as any).belts)) ? (student as any).belts : [];
+  const disciplines = [...new Set(beltsList.map((b: any) => b.discipline))] as string[];
 
   return (
     <div className="space-y-8">
@@ -117,6 +126,17 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
         )}
       </div>
 
+      {/* Navigation Tabs */}
+      <div className="flex gap-2 border-b border-[#e2e8f0] pb-2">
+        <span className="rounded-lg bg-[#c53030] px-4 py-2 text-sm font-medium text-white">Profile</span>
+        <Link
+          href={`/students/${id}/curriculum`}
+          className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100"
+        >
+          Curriculum
+        </Link>
+      </div>
+
       <div className="grid gap-8 lg:grid-cols-2">
         {/* Belt Progression */}
         <div className="rounded-xl border border-[#e2e8f0] bg-white p-6">
@@ -124,6 +144,7 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
             <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1a1a2e]">
               <Award className="h-5 w-5 text-[#c53030]" /> Belt Progression
             </h2>
+            <PromoteButton studentId={id} belts={beltsList} disciplines={disciplines} />
           </div>
           <div className="mt-4 space-y-3">
             {student.beltHistory.length === 0 ? (
@@ -150,6 +171,16 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
                   </div>
                 </div>
               ))
+            )}
+            {student.beltHistory.length > 0 && (
+              <div className="mt-2">
+                <Link
+                  href={`/students/${id}/curriculum`}
+                  className="inline-flex items-center gap-1 text-sm font-medium text-[#c53030] hover:underline"
+                >
+                  <ClipboardList className="h-4 w-4" /> View Curriculum
+                </Link>
+              </div>
             )}
           </div>
         </div>
@@ -248,6 +279,9 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
           )}
         </div>
 
+        {/* Fitness Benchmarking */}
+        <FitnessSection studentId={id} initialBenchmarks={{}} />
+
         {/* Waivers */}
         <div className="rounded-xl border border-[#e2e8f0] bg-white p-6">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1a1a2e]">
@@ -295,6 +329,14 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
               ))}
             </div>
           )}
+        </div>
+
+        {/* Certificates */}
+        <div className="rounded-xl border border-[#e2e8f0] bg-white p-6">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1a1a2e]">
+            <ScrollText className="h-5 w-5 text-[#c53030]" /> Belt Certificates
+          </h2>
+          <p className="mt-4 text-sm text-gray-400">Certificates are generated when a promotion is recorded. Use the Curriculum page to track progress and generate certificates.</p>
         </div>
       </div>
     </div>

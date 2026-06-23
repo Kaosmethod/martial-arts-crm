@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { getStudentSession } from "@/lib/student-auth";
 import { prisma } from "@/lib/prisma";
 import {
@@ -7,6 +8,7 @@ import {
   Swords,
   FileText,
   CreditCard,
+  LogOut,
 } from "lucide-react";
 
 const beltColors: Record<string, string> = {
@@ -43,12 +45,17 @@ export default async function StudentDashboardPage() {
   const student = await prisma.student.findUnique({
     where: { id: session.id },
     include: {
+      school: { include: { branding: true } },
       beltHistory: { orderBy: { promotedAt: "asc" } },
       waivers: true,
       competitions: { orderBy: { date: "desc" } },
       memberships: {
         include: { membershipType: true },
         orderBy: { startDate: "desc" },
+      },
+      invoices: {
+        orderBy: { createdAt: "desc" },
+        take: 5,
       },
       _count: { select: { attendance: true } },
     },
@@ -59,8 +66,15 @@ export default async function StudentDashboardPage() {
   const currentRank = student.beltHistory[student.beltHistory.length - 1];
   const now = new Date();
 
+  const studentPrograms = await prisma.studentProgram.findMany({
+    where: { studentId: student.id },
+    select: { programId: true },
+  });
+  const programIds = studentPrograms.map((sp) => sp.programId);
+
   const upcomingClasses = await prisma.class.findMany({
     where: {
+      programId: { in: programIds },
       program: { schoolId: student.schoolId },
       date: { gte: now },
       isCancelled: false,
@@ -77,11 +91,20 @@ export default async function StudentDashboardPage() {
     <div className="space-y-8">
       <div className="rounded-xl border border-[#e2e8f0] bg-white p-8">
         <div className="flex items-center gap-6">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#1a1a2e] text-2xl font-bold text-white">
-            {student.firstName[0]}
-            {student.lastName[0]}
-          </div>
+          {student.school.branding?.logoUrl ? (
+            <img src={student.school.branding.logoUrl} alt={student.school.name} className="h-16 w-16 rounded-full object-cover" />
+          ) : (
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#1a1a2e] text-2xl font-bold text-white">
+              {student.firstName[0]}
+              {student.lastName[0]}
+            </div>
+          )}
           <div>
+            <div className="flex items-center gap-2">
+              {student.school.branding?.logoUrl && (
+                <h2 className="text-sm font-medium text-gray-500">{student.school.name}</h2>
+              )}
+            </div>
             <h1 className="text-2xl font-bold text-[#1a1a2e]">
               {student.firstName} {student.lastName}
             </h1>
@@ -297,7 +320,7 @@ export default async function StudentDashboardPage() {
                         : "Not signed"}
                     </p>
                   </div>
-                  {w.expiresAt && new Date(w.expiresAt) <= now ? (
+                  {w.expiresAt && new Date(w.expiresAt) < new Date() ? (
                     <span className="inline-flex rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">
                       Expired
                     </span>
@@ -310,6 +333,38 @@ export default async function StudentDashboardPage() {
               ))}
             </div>
           )}
+        </div>
+
+        <div className="rounded-xl border border-[#e2e8f0] bg-white p-6">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1a1a2e]">
+            <CreditCard className="h-5 w-5 text-[#c53030]" /> Recent Invoices
+          </h2>
+          {student.invoices.length === 0 ? (
+            <p className="mt-4 text-sm text-gray-400">No invoices yet.</p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {student.invoices.map((inv) => (
+                <div key={inv.id} className="flex items-center justify-between rounded-lg border border-[#e2e8f0] p-3">
+                  <div>
+                    <p className="text-sm font-medium text-[#1a1a2e]">{inv.description || "Invoice"}</p>
+                    <p className="text-xs text-gray-500">Due {inv.dueDate.toLocaleDateString()}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-semibold text-[#1a1a2e]">${inv.amount.toFixed(2)}</p>
+                    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
+                      inv.status === "paid" ? "bg-green-50 text-green-700" :
+                      inv.status === "pending" ? "bg-yellow-50 text-yellow-700" :
+                      inv.status === "overdue" ? "bg-red-50 text-red-700" :
+                      "bg-gray-50 text-gray-500"
+                    }`}>{inv.status}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <a href="/student-portal/payments" className="mt-3 inline-flex text-sm font-medium text-[#c53030] hover:text-[#9b2c2c]">
+            View all invoices & make a payment →
+          </a>
         </div>
 
         <div className="rounded-xl border border-[#e2e8f0] bg-white p-6">
@@ -355,6 +410,16 @@ export default async function StudentDashboardPage() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="flex justify-center border-t border-[#e2e8f0] pt-6">
+        <Link
+          href="/student-portal/login"
+          className="flex items-center gap-2 rounded-lg bg-[#1a1a2e] px-6 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#2a2a4a]"
+        >
+          <LogOut className="h-4 w-4" />
+          Sign Out
+        </Link>
       </div>
     </div>
   );

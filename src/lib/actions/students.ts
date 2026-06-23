@@ -19,6 +19,28 @@ const studentSchema = z.object({
 
 export type StudentFormData = z.infer<typeof studentSchema>;
 
+export async function promoteStudent(
+  studentId: string,
+  discipline: string,
+  rank: string,
+  promotedBy?: string
+) {
+  const session = await auth();
+  if (!session?.user?.schoolId) throw new Error("Unauthorized");
+
+  const student = await prisma.student.findFirst({
+    where: { id: studentId, schoolId: session.user.schoolId },
+  });
+  if (!student) throw new Error("Student not found");
+
+  await prisma.beltProgression.create({
+    data: { studentId, discipline, rank, promotedBy: promotedBy || session.user.name || null },
+  });
+
+  revalidatePath(`/students/${studentId}`);
+  return { success: true };
+}
+
 export async function getStudents() {
   const session = await auth();
   if (!session?.user?.schoolId) return [];
@@ -39,7 +61,7 @@ export async function getStudent(id: string) {
   const session = await auth();
   if (!session?.user?.schoolId) return null;
 
-  return prisma.student.findFirst({
+  const student = await prisma.student.findFirst({
     where: { id, schoolId: session.user.schoolId },
     include: {
       beltHistory: { orderBy: { promotedAt: "desc" } },
@@ -52,13 +74,34 @@ export async function getStudent(id: string) {
       _count: { select: { attendance: true } },
     },
   });
+
+  if (!student) return null;
+
+  const belts = await prisma.schoolBelt.findMany({
+    where: { schoolId: session.user.schoolId },
+    orderBy: { sortOrder: "asc" },
+  });
+
+  return { ...student, belts };
 }
 
 export async function createStudent(data: StudentFormData) {
   const session = await auth();
-  if (!session?.user?.schoolId) throw new Error("Unauthorized");
+  if (!session?.user?.schoolId) throw new Error("Session expired. Please sign out and sign back in.");
 
   const parsed = studentSchema.parse(data);
+
+  if (parsed.email) {
+    const existingStudent = await prisma.student.findFirst({
+      where: { email: parsed.email, schoolId: session.user.schoolId },
+    });
+    if (existingStudent) throw new Error("A student with this email already exists.");
+
+    const existingLead = await prisma.lead.findFirst({
+      where: { email: parsed.email, schoolId: session.user.schoolId },
+    });
+    if (existingLead) throw new Error("A lead with this email already exists.");
+  }
 
   const student = await prisma.student.create({
     data: {
@@ -85,6 +128,11 @@ export async function updateStudent(id: string, data: StudentFormData) {
 
   const parsed = studentSchema.parse(data);
 
+  const existing = await prisma.student.findFirst({
+    where: { id, schoolId: session.user.schoolId },
+  });
+  if (!existing) throw new Error("Student not found");
+
   const student = await prisma.student.update({
     where: { id },
     data: {
@@ -109,6 +157,11 @@ export async function deleteStudent(id: string) {
   const session = await auth();
   if (!session?.user?.schoolId) throw new Error("Unauthorized");
 
+  const existing = await prisma.student.findFirst({
+    where: { id, schoolId: session.user.schoolId },
+  });
+  if (!existing) throw new Error("Student not found");
+
   await prisma.student.delete({ where: { id } });
   revalidatePath("/students");
 }
@@ -127,5 +180,6 @@ export async function addBeltPromotion(studentId: string, rank: string, discipli
   });
 
   revalidatePath(`/students/${studentId}`);
+  revalidatePath("/students");
   return promotion;
 }

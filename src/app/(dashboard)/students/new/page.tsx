@@ -7,10 +7,12 @@ import { useState } from "react";
 export default function NewStudentPage() {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSaving(true);
+    setError("");
 
     const form = new FormData(e.currentTarget);
     const data: StudentFormData = {
@@ -28,8 +30,8 @@ export default function NewStudentPage() {
     try {
       await createStudent(data);
       router.push("/students");
-    } catch {
-      alert("Failed to create student");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to create student");
       setSaving(false);
     }
   }
@@ -42,6 +44,9 @@ export default function NewStudentPage() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6 rounded-xl border border-[#e2e8f0] bg-white p-8">
+        {error && (
+          <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
+        )}
         <div className="grid gap-6 sm:grid-cols-2">
           <div>
             <label className="block text-sm font-medium text-gray-700">First Name *</label>

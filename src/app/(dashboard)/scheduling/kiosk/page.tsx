@@ -7,8 +7,10 @@ import {
   getClassWithAttendance,
   recordAttendance,
 } from "@/lib/actions/scheduling";
+import { checkForDropInCharge, acknowledgeDropInCharge } from "@/lib/actions/drop-in-billing";
+import { getSchoolBranding } from "@/lib/actions/school-branding";
 import { cn } from "@/lib/utils";
-import { Search, ArrowLeft, WifiOff, Check, Clock } from "lucide-react";
+import { Search, ArrowLeft, WifiOff, Check, Clock, DollarSign } from "lucide-react";
 
 type ClassSummary = Awaited<ReturnType<typeof getTodayClasses>>[number];
 type ClassData = Awaited<ReturnType<typeof getClassWithAttendance>>;
@@ -153,9 +155,27 @@ export default function KioskPage() {
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(false);
+  const [branding, setBranding] = useState<{ logoUrl?: string; primaryColor?: string; accentColor?: string } | null>(null);
+  const [schoolName, setSchoolName] = useState("MAS");
+  const [dropInCharge, setDropInCharge] = useState<{
+    studentId: string;
+    studentName: string;
+    amount: number;
+    reason: string;
+    attendanceId?: string;
+  } | null>(null);
 
   useEffect(() => {
     getTodayClasses().then(setClasses);
+    getSchoolBranding().then((b) => {
+      if (b) {
+        setBranding({ logoUrl: b.logoUrl || undefined, primaryColor: b.primaryColor, accentColor: b.accentColor });
+        if (b.faviconUrl) {
+          const link = document.querySelector("link[rel~='icon']") as HTMLLinkElement;
+          if (link) link.href = b.faviconUrl;
+        }
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -180,12 +200,38 @@ export default function KioskPage() {
     if (!selectedClass) return;
     setPending(studentId);
     try {
-      await recordAttendance(selectedClass.id, studentId, "present");
+      const attendance = await recordAttendance(selectedClass.id, studentId, "present");
       const data = await getClassWithAttendance(selectedClass.id);
       setClassData(data);
+
+      const dropInResult = await checkForDropInCharge(studentId, selectedClass.id);
+      if (dropInResult?.isDropIn) {
+        const student = data?.students.find((s) => s.id === studentId);
+        setDropInCharge({
+          studentId,
+          studentName: student ? `${student.firstName} ${student.lastName}` : "Student",
+          amount: dropInResult.price,
+          reason: dropInResult.reason,
+          attendanceId: attendance?.id,
+        });
+      }
     } finally {
       setPending(null);
     }
+  }
+
+  async function handleAcknowledgeDropInCharge() {
+    if (!dropInCharge || !selectedClass) return;
+    try {
+      await acknowledgeDropInCharge(
+        dropInCharge.studentId,
+        selectedClass.id,
+        dropInCharge.attendanceId || "",
+      );
+    } catch {
+      // Charge already exists or not needed
+    }
+    setDropInCharge(null);
   }
 
   const filteredStudents = useMemo(() => {
@@ -209,8 +255,46 @@ export default function KioskPage() {
       (s) => !attendanceMap.has(s.id) || attendanceMap.get(s.id)!.status !== "present",
     );
 
+    const showModal = dropInCharge !== null;
+
     return (
-      <div className="min-h-screen bg-gray-50">
+      <>
+        {showModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+            <div className="mx-4 w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
+              <div className="mb-6 flex items-center gap-3">
+                <div className="rounded-full bg-amber-100 p-3">
+                  <DollarSign className="h-8 w-8 text-amber-600" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-[#1a1a2e]">Drop-In Charge</h2>
+                  <p className="text-sm text-gray-500">{dropInCharge.studentName}</p>
+                </div>
+              </div>
+              <p className="mb-2 text-sm text-gray-600">
+                This class is not covered by an active membership. A drop-in fee of
+                <strong className="text-[#1a1a2e]"> ${dropInCharge.amount.toFixed(2)}</strong> will be
+                added to your account.
+              </p>
+              <p className="mb-6 text-xs text-gray-400">{dropInCharge.reason}</p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setDropInCharge(null)}
+                  className="flex-1 rounded-xl border border-[#e2e8f0] bg-white py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleAcknowledgeDropInCharge}
+                  className="flex-1 rounded-xl bg-[#c53030] py-3 text-sm font-medium text-white transition-colors hover:bg-[#9b2c2c]"
+                >
+                  Acknowledge & Check In
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        <div className="min-h-screen bg-gray-50">
         <header className="sticky top-0 z-10 border-b border-[#e2e8f0] bg-white px-6 py-4">
           <div className="mx-auto flex max-w-6xl items-center gap-4">
             <button
@@ -222,14 +306,17 @@ export default function KioskPage() {
             >
               <ArrowLeft className="h-5 w-5" /> Back
             </button>
-            <div className="flex-1">
-              <h1 className="text-xl font-bold text-[#1a1a2e]">
-                {selectedClass.program.name}
-              </h1>
+            <div className="flex items-center gap-2 flex-1">
+              {branding?.logoUrl && <img src={branding.logoUrl} alt="" className="h-8 w-8 rounded" />}
+              <div>
+                <h1 className="text-xl font-bold text-[#1a1a2e]">
+                  {selectedClass.program.name}
+                </h1>
               <p className="text-sm text-gray-500">
                 {formatTime(selectedClass.date)} ·{" "}
                 {selectedClass.instructor?.name || "No instructor"}
               </p>
+            </div>
             </div>
             {isOffline && (
               <span className="flex items-center gap-2 rounded-full bg-amber-100 px-4 py-2 text-sm font-medium text-amber-700">
@@ -284,6 +371,7 @@ export default function KioskPage() {
           </div>
         </div>
       </div>
+      </>
     );
   }
 
@@ -292,10 +380,17 @@ export default function KioskPage() {
       <header className="border-b border-[#e2e8f0] bg-white px-6 py-5">
         <div className="mx-auto flex max-w-6xl items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-[#1a1a2e]">Kiosk Check-In</h1>
-            <p className="mt-1 text-base text-gray-500">
-              Tap a class to start check-in
-            </p>
+            <div className="flex items-center gap-3">
+              {branding?.logoUrl && <img src={branding.logoUrl} alt="" className="h-10 w-10 rounded-lg" />}
+              <div>
+                <h1 className="text-2xl font-bold text-[#1a1a2e]">
+                  {branding?.logoUrl ? "" : "MAS "}Kiosk Check-In
+                </h1>
+                <p className="mt-1 text-base text-gray-500">
+                  Tap a class to start check-in
+                </p>
+              </div>
+            </div>
           </div>
           {isOffline && (
             <span className="flex items-center gap-2 rounded-full bg-amber-100 px-4 py-2 text-sm font-medium text-amber-700">

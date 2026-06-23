@@ -93,7 +93,7 @@ export default async function AttendancePage() {
                   </p>
                   <p className="flex items-center gap-1.5">
                     <Check className="h-3.5 w-3.5 text-green-500" />
-                    {totalPresent} / {cls._count.attendance + (cls.attendance.length - totalPresent)} checked in
+                    {totalPresent} / {cls.attendance.length} checked in
                   </p>
                 </div>
                 <div className="mt-4 flex gap-2">

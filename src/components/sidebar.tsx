@@ -11,12 +11,14 @@ import {
   CreditCard,
   Megaphone,
   Film,
+  ClipboardList,
   Settings,
   Smartphone,
   ArrowUpRight,
   QrCode,
   LogOut,
   X,
+  Search,
 } from "lucide-react";
 import { signOut } from "next-auth/react";
 import { getSchoolBranding } from "@/lib/actions/school-branding";
@@ -27,6 +29,7 @@ const modules = [
   { label: "Scheduling", href: "/scheduling", icon: Calendar },
   { label: "Billing", href: "/billing", icon: CreditCard },
   { label: "Marketing", href: "/marketing", icon: Megaphone },
+  { label: "Curriculum", href: "/curriculum", icon: ClipboardList },
   { label: "Video Library", href: "/videos", icon: Film },
   { label: "Settings", href: "/settings", icon: Settings },
 ];
@@ -63,8 +66,8 @@ export function Sidebar() {
 
   return (
     <>
-      <aside className="fixed left-0 top-0 z-40 flex h-screen w-56 flex-col bg-[#1a1a2e] text-[#a0aec0]">
-        <Link href="/" className="flex items-center gap-3 border-b border-[#2a2a4a] px-5 py-5">
+      <aside className="fixed left-0 top-0 z-40 flex h-screen w-56 flex-col bg-[#1a1a1a] text-[#9ca3af]">
+        <Link href="/" className="flex items-center gap-3 border-b border-[#2a2a2a] px-5 py-5">
           <img src="/logo.svg" alt="MAS" className="h-8 w-8" />
           <span className="text-lg font-semibold text-white">MAS</span>
         </Link>
@@ -79,8 +82,8 @@ export function Sidebar() {
                 className={cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all",
                   active
-                    ? "bg-[#c53030]/10 text-white"
-                    : "text-[#a0aec0] hover:bg-[#2a2a4a] hover:text-white"
+                    ? "bg-[#d4af37]/10 text-[#d4af37]"
+                    : "text-[#9ca3af] hover:bg-[#2a2a2a] hover:text-white"
                 )}
               >
                 <item.icon className="h-4 w-4 shrink-0" />
@@ -90,10 +93,10 @@ export function Sidebar() {
           })}
         </nav>
 
-        <div className="border-t border-[#2a2a4a] p-2 space-y-0.5">
+        <div className="border-t border-[#2a2a2a] p-2 space-y-0.5">
           <button
             onClick={() => setShowGetApp(true)}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#a0aec0] transition-colors hover:bg-[#2a2a4a] hover:text-white"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#9ca3af] transition-colors hover:bg-[#2a2a2a] hover:text-white"
           >
             <Smartphone className="h-4 w-4 shrink-0" />
             Get the App
@@ -102,28 +105,28 @@ export function Sidebar() {
             href="/student-portal/dashboard"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#a0aec0] transition-colors hover:bg-[#2a2a4a] hover:text-white"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#9ca3af] transition-colors hover:bg-[#2a2a2a] hover:text-white"
           >
             <ArrowUpRight className="h-4 w-4 shrink-0" />
             Student Portal
           </a>
           <a
             href="/bookkeeper/login"
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#a0aec0] transition-colors hover:bg-[#2a2a4a] hover:text-white"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#9ca3af] transition-colors hover:bg-[#2a2a2a] hover:text-white"
           >
             <ArrowUpRight className="h-4 w-4 shrink-0" />
             Bookkeeper Portal
           </a>
           <button
             onClick={() => setShowKioskPin(true)}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#a0aec0] transition-colors hover:bg-[#2a2a4a] hover:text-white"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#9ca3af] transition-colors hover:bg-[#2a2a2a] hover:text-white"
           >
             <QrCode className="h-4 w-4 shrink-0" />
             Kiosk Mode
           </button>
           <button
             onClick={() => signOut({ redirectTo: "/login" })}
-            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#a0aec0] transition-colors hover:bg-[#2a2a4a] hover:text-white"
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-[#9ca3af] transition-colors hover:bg-[#2a2a2a] hover:text-white"
           >
             <LogOut className="h-4 w-4 shrink-0" />
             Sign Out

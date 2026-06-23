@@ -23,7 +23,7 @@ export default function SchedulingLayout({ children }: { children: React.ReactNo
             href={tab.href}
             className={`rounded-md px-4 py-2 text-sm font-medium ${
               pathname === tab.href
-                ? "bg-[#c53030] text-white"
+                ? "bg-[#1a1a1a] text-white"
                 : "text-gray-700 hover:text-[#1a1a2e]"
             }`}
           >

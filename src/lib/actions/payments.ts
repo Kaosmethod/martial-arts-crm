@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { encrypt, decrypt } from "@/lib/crypto";
 
 const processorSchema = z.object({
   provider: z.enum(["paypal", "stripe", "custom"]),
@@ -30,9 +31,19 @@ export async function getPaymentProcessor() {
   const session = await auth();
   if (!session?.user?.schoolId) return null;
 
-  return prisma.paymentProcessor.findUnique({
+  const processor = await prisma.paymentProcessor.findUnique({
     where: { schoolId: session.user.schoolId },
   });
+
+  if (!processor) return null;
+
+  // Decrypt the config for display
+  try {
+    return { ...processor, config: decrypt(processor.config) };
+  } catch {
+    // If decryption fails, it might be old unencrypted data
+    return processor;
+  }
 }
 
 export async function upsertPaymentProcessor(data: z.infer<typeof processorSchema>) {
@@ -40,10 +51,12 @@ export async function upsertPaymentProcessor(data: z.infer<typeof processorSchem
   if (!session?.user?.schoolId) throw new Error("Unauthorized");
 
   const parsed = processorSchema.parse(data);
+  const encryptedConfig = encrypt(parsed.config);
+
   const processor = await prisma.paymentProcessor.upsert({
     where: { schoolId: session.user.schoolId },
-    update: { provider: parsed.provider, config: parsed.config },
-    create: { schoolId: session.user.schoolId, provider: parsed.provider, config: parsed.config },
+    update: { provider: parsed.provider, config: encryptedConfig },
+    create: { schoolId: session.user.schoolId, provider: parsed.provider, config: encryptedConfig },
   });
 
   revalidatePath("/billing/processors");

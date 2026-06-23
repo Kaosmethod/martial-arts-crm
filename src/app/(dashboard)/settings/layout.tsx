@@ -14,7 +14,8 @@ export default function SettingsLayout({
     { name: "Branding", href: "/settings" },
     { name: "Documents", href: "/settings/documents" },
     { name: "Belt Ranks", href: "/settings/belts" },
-    { name: "Curriculum", href: "/settings/curriculum" },
+    { name: "Staff & Roles", href: "/settings/staff" },
+    { name: "Logs", href: "/settings/logs" },
     { name: "Payment Recovery", href: "/settings/dunning" },
   ];
 
@@ -29,8 +30,8 @@ export default function SettingsLayout({
             href={tab.href}
             className={`rounded-md px-4 py-2 text-sm font-medium ${
               pathname === tab.href
-                ? "bg-[#c53030] text-white"
-                : "text-gray-700 hover:text-[#1a1a2e]"
+                ? "bg-[#1a1a1a] text-white"
+                : "text-gray-700 hover:text-[#1a1a1a]"
             }`}
           >
             {tab.name}

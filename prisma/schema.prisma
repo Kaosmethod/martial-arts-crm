@@ -57,6 +57,7 @@ model User {
   sessions         Session[]
   instructorNotes  InstructorNote[]
   classesTeaching  Class[]
+  ghostFor         School?       @relation("GhostUser")
 }
 
 // ─── School / Dojo ───────────────────────────────────────────────────
@@ -91,6 +92,10 @@ model School {
   families          Family[]
   atRiskFlags       AtRiskFlag[]
   belts             SchoolBelt[]
+  ghostUserId       String?    @unique // User record that employees sudo into (invisible to school)
+  ghostUser         User?      @relation("GhostUser", fields: [ghostUserId], references: [id])
+  staffRoles        StaffRole[]
+  staffMembers      StaffMember[]
 }
 
 // ─── Students ────────────────────────────────────────────────────────
@@ -802,6 +807,74 @@ model DunningAttempt {
   invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId])
+}
+
+// ─── Employee / Superuser (Company Staff) ─────────────────────────────
+model Employee {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String   // bcrypt hash
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  auditLogs AuditLog[]
+}
+
+// ─── Audit Log (tracking employee actions during sudo) ───────────────
+model AuditLog {
+  id          String   @id @default(cuid())
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id])
+  schoolId    String?
+  schoolName  String?  // denormalized for easy searching
+  action      String   // sudo_access, view_student, update_settings, etc.
+  details     String?  // JSON — request path, params, etc.
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([employeeId])
+  @@index([schoolId])
+  @@index([createdAt])
+}
+
+// ─── Staff Roles (per-school permission sets) ─────────────────────────
+model StaffRole {
+  id          String   @id @default(cuid())
+  schoolId    String
+  name        String   // "Instructor", "Front Desk", "Manager"
+  permissions String   // JSON array of permission keys
+  isCustom    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  school  School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  members StaffMember[]
+
+  @@unique([schoolId, name])
+  @@index([schoolId])
+}
+
+// ─── Staff Members (school-level staff accounts) ──────────────────────
+model StaffMember {
+  id          String    @id @default(cuid())
+  schoolId    String
+  email       String
+  name        String
+  password    String    // bcrypt hash
+  roleId      String?
+  role        StaffRole? @relation(fields: [roleId], references: [id])
+  isActive    Boolean   @default(true)
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@unique([schoolId, email])
+  @@index([schoolId])
 }
 
 // ─── Churn Detection / At-Risk Flags ──────────────────────────────────

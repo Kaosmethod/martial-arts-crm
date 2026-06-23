@@ -43,6 +43,23 @@ async function main() {
     },
   });
 
+  // Create ghost user (invisible admin for employee sudo access)
+  const ghostUser = await prisma.user.upsert({
+    where: { email: `ghost-${school.slug}@mas.internal` },
+    update: {},
+    create: {
+      name: `${school.name} (Ghost)`,
+      email: `ghost-${school.slug}@mas.internal`,
+      role: "owner",
+      schoolId: school.id,
+    },
+  });
+
+  await prisma.school.update({
+    where: { id: school.id },
+    data: { ghostUserId: ghostUser.id },
+  });
+
   // Create sample programs
   const bjjGi = await prisma.program.create({
     data: {
@@ -518,15 +535,34 @@ async function main() {
     },
   });
 
+  // Create employee (company superuser)
+  const employeePassword = "employee123";
+  const { default: bcrypt } = await import("bcryptjs");
+  const hashedPw = await bcrypt.hash(employeePassword, 12);
+
+  await prisma.employee.upsert({
+    where: { email: "employee@mas.com" },
+    update: {},
+    create: {
+      email: "employee@mas.com",
+      name: "MAS Support",
+      password: hashedPw,
+    },
+  });
+
   console.log("Seed data created successfully!");
   console.log(`  School: ${school.name}`);
   console.log(`  Admin: ${admin.email} / demo`);
   console.log(`  Instructor: ${instructor.email} / demo`);
   console.log(`  Bookkeeper: bookkeeper@demo.com / demo`);
+  console.log(`  Employee: employee@mas.com / ${employeePassword}`);
   console.log(`  Students: ${students.length}`);
   console.log(`  Programs: BJJ Gi, BJJ No-Gi, Kids Karate`);
   console.log(`  Curriculum Items: ${await prisma.curriculumItem.count()}`);
   console.log(`  Fitness Benchmarks: ${await prisma.fitnessBenchmark.count()}`);
+  console.log(`  Belts: ${await prisma.schoolBelt.count()}`);
+  console.log(`  Employee Portal: /employee/login`);
+  console.log(`  Audit Logs: ${await prisma.auditLog.count()}`);
 }
 
 main()

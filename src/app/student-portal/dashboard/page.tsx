@@ -91,7 +91,9 @@ export default async function StudentDashboardPage() {
     <div className="space-y-8">
       <div className="rounded-xl border border-[#e2e8f0] bg-white p-8">
         <div className="flex items-center gap-6">
-          {student.school.branding?.logoUrl ? (
+          {student.photo ? (
+            <img src={student.photo} alt="Student" className="h-16 w-16 rounded-full object-cover" />
+          ) : student.school.branding?.logoUrl ? (
             <img src={student.school.branding.logoUrl} alt={student.school.name} className="h-16 w-16 rounded-full object-cover" />
           ) : (
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#1a1a2e] text-2xl font-bold text-white">

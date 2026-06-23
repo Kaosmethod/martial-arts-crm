@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo, use } from "react";
+import { useCallback, useEffect, useState, useMemo, use } from "react";
 import { useRouter } from "next/navigation";
 import {
   getClassWithAttendance,
@@ -17,6 +17,7 @@ import {
   List,
   Bell,
   Plus,
+  Printer,
   UserPlus,
   Search,
   Loader2,
@@ -165,6 +166,10 @@ export default function ClassAttendancePage({
     setStatuses(newStatuses);
   }
 
+  const handlePrint = useCallback(() => {
+    window.print();
+  }, []);
+
   function handleSetStatus(studentId: string, status: string) {
     setStatuses((prev) => ({ ...prev, [studentId]: status }));
   }
@@ -201,7 +206,7 @@ export default function ClassAttendancePage({
   return (
     <div className="mx-auto max-w-2xl space-y-6 pb-24">
       {/* Header */}
-      <div className="flex items-start gap-4">
+      <div className="no-print flex items-start gap-4">
         <button
           onClick={() => router.back()}
           className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#e2e8f0] transition-colors hover:bg-gray-50"
@@ -236,7 +241,7 @@ export default function ClassAttendancePage({
       </div>
 
       {/* Bulk actions */}
-      <div className="flex gap-3">
+      <div className="no-print flex gap-3">
         <button
           onClick={handleCheckInAll}
           className="flex items-center gap-2 rounded-xl bg-[#c53030] px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-[#9b2c2c] active:scale-[0.98]"
@@ -251,10 +256,72 @@ export default function ClassAttendancePage({
           <Save className={cn("h-4 w-4", saving && "animate-spin")} />{" "}
           {saving ? "Saving..." : "Save All"}
         </button>
+        <button
+          onClick={handlePrint}
+          className="flex items-center gap-2 rounded-xl border border-[#e2e8f0] px-5 py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 active:scale-[0.98]"
+        >
+          <Printer className="h-4 w-4" /> Print Roster
+        </button>
+      </div>
+
+      {/* Print Roster */}
+      <div className="print-roster">
+        <div className="print-header">
+          <div className="flex items-center gap-2">
+            <div
+              className="h-3 w-3 rounded-full shrink-0"
+              style={{ backgroundColor: cls.program.color || "#c53030" }}
+            />
+            <h2 className="text-xl font-bold text-[#1a1a2e]">{cls.program.name}</h2>
+          </div>
+          <p className="mt-1 text-sm text-gray-500">
+            {formatDate(cls.date)} · {formatTime(cls.date)}
+            {cls.endTime && <> – {formatTime(new Date(cls.endTime))}</>}
+            {cls.instructor?.name && <> · Instructor: {cls.instructor.name}</>}
+          </p>
+        </div>
+
+        <table className="print-table">
+          <thead>
+            <tr>
+              <th className="print-col-num">#</th>
+              <th className="print-col-name">Student</th>
+              <th className="print-col-belt">Belt / Rank</th>
+              <th className="print-col-present">P</th>
+              <th className="print-col-notes">Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.students.map((student, idx) => {
+              const latestBelt = student.beltHistory[0];
+              return (
+                <tr key={student.id}>
+                  <td className="print-cell-num">{idx + 1}</td>
+                  <td className="print-cell-name">
+                    {student.firstName} {student.lastName}
+                  </td>
+                  <td className="print-cell-belt">
+                    {latestBelt
+                      ? `${latestBelt.rank.charAt(0).toUpperCase() + latestBelt.rank.slice(1)} · ${latestBelt.discipline.toUpperCase()}`
+                      : "—"}
+                  </td>
+                  <td className="print-cell-present">☐</td>
+                  <td className="print-cell-notes"></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        <div className="print-footer">
+          <p className="text-xs text-gray-400">
+            Total enrolled: {data.students.length} · Printed {new Date().toLocaleDateString()}
+          </p>
+        </div>
       </div>
 
       {/* Student roster */}
-      <div className="space-y-2">
+      <div className="no-print space-y-2">
         {notCheckedIn.map((student) => {
           const latestBelt = student.beltHistory[0];
           return (
@@ -317,7 +384,7 @@ export default function ClassAttendancePage({
 
       {/* Checked In group */}
       {checkedIn.length > 0 && (
-        <div>
+        <div className="no-print">
           <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-green-700">
             <Check className="h-4 w-4" /> Checked In ({checkedIn.length})
           </h3>
@@ -374,7 +441,7 @@ export default function ClassAttendancePage({
       )}
 
       {/* ── Waitlist Section ── */}
-      <div className="rounded-xl border border-[#e2e8f0] bg-white overflow-hidden">
+      <div className="no-print rounded-xl border border-[#e2e8f0] bg-white overflow-hidden">
         <button
           onClick={() => setShowWaitlist(!showWaitlist)}
           className="flex w-full items-center justify-between px-6 py-4 transition-colors hover:bg-gray-50"
@@ -567,7 +634,7 @@ export default function ClassAttendancePage({
       </div>
 
       {/* Fixed save bar */}
-      <div className="fixed bottom-0 left-0 right-0 border-t border-[#e2e8f0] bg-white p-4 ml-60">
+      <div className="no-print fixed bottom-0 left-0 right-0 border-t border-[#e2e8f0] bg-white p-4 ml-60">
         <div className="mx-auto flex max-w-2xl items-center justify-between">
           <p className="text-sm text-gray-500">
             {checkedIn.length} / {data.students.length} checked in
@@ -582,6 +649,29 @@ export default function ClassAttendancePage({
           </button>
         </div>
       </div>
+
+      <style dangerouslySetInnerHTML={{
+        __html: `
+          @media print {
+            body * { visibility: hidden; }
+            .print-roster, .print-roster * { visibility: visible; }
+            .print-roster { position: absolute; left: 0; top: 0; width: 100%; padding: 0.5in; }
+            .no-print { display: none !important; }
+            .print-header { margin-bottom: 1.5rem; }
+            .print-table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+            .print-table th { text-align: left; padding: 8px 6px; border-bottom: 2px solid #1a1a2e; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: #1a1a2e; }
+            .print-table td { padding: 8px 6px; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+            .print-col-num { width: 40px; }
+            .print-col-belt { width: 180px; }
+            .print-col-present { width: 40px; text-align: center; }
+            .print-col-notes { width: auto; }
+            .print-cell-present { text-align: center; font-size: 18px; }
+            .print-cell-notes { border: 1px solid #e2e8f0; height: 28px; }
+            .print-footer { margin-top: 1rem; padding-top: 0.5rem; border-top: 1px solid #e2e8f0; }
+            @page { margin: 0; }
+          }
+        `
+      }} />
     </div>
   );
 }

@@ -264,7 +264,7 @@ async function main() {
   await prisma.schoolBranding.upsert({
     where: { schoolId: school.id },
     update: {},
-    create: { schoolId: school.id, logoUrl: "/logo.svg", primaryColor: "#1a1a2e", accentColor: "#c53030" },
+    create: { schoolId: school.id, logoUrl: "/logo.png", primaryColor: "#1a1a1a", accentColor: "#d4af37" },
   });
 
   // Create default belt ranks for each discipline

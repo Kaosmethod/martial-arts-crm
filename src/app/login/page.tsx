@@ -34,7 +34,7 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-[#f5f5f5]">
       <div className="w-full max-w-sm space-y-6 rounded-xl border border-[#e5e7eb] bg-white p-8 shadow-sm">
         <div className="text-center">
-          <img src="/logo.svg" alt="MAS" className="mx-auto h-14 w-14" />
+          <img src="/logo.png" alt="MAS" className="mx-auto h-14 w-14" />
           <h1 className="mt-4 text-xl font-semibold text-[#1a1a1a]">MAS</h1>
           <p className="mt-1 text-sm text-gray-500">Sign in to your dojo</p>
         </div>

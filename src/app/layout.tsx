@@ -15,6 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "MAS - Martial Arts Software",
   description: "CRM, scheduling, attendance, billing & marketing for martial arts schools",
+  manifest: "/manifest.json",
 };
 
 export default function RootLayout({

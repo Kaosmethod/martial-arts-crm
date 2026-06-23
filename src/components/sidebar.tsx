@@ -68,7 +68,7 @@ export function Sidebar() {
     <>
       <aside className="fixed left-0 top-0 z-40 flex h-screen w-56 flex-col bg-[#1a1a1a] text-[#9ca3af]">
         <Link href="/" className="flex items-center gap-3 border-b border-[#2a2a2a] px-5 py-5">
-          <img src="/logo.svg" alt="MAS" className="h-8 w-8" />
+          <img src="/logo.png" alt="MAS" className="h-8 w-8" />
           <span className="text-lg font-semibold text-white">MAS</span>
         </Link>
 

@@ -100,6 +100,12 @@ export default async function MarketingPage() {
           </h2>
           <div className="flex items-center gap-2">
             <Link
+              href="/marketing/campaigns/new"
+              className="flex items-center gap-1.5 rounded-lg bg-[#c53030] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#9b2c2c]"
+            >
+              <Plus className="h-3.5 w-3.5" /> New Campaign
+            </Link>
+            <Link
               href="/marketing/lead-capture"
               className="flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-medium text-gray-600 transition-colors hover:bg-gray-50"
             >
@@ -116,7 +122,11 @@ export default async function MarketingPage() {
         ) : (
           <div className="divide-y divide-[#e2e8f0]">
             {campaigns.map((campaign) => (
-              <div key={campaign.id} className="flex items-center justify-between px-6 py-4 transition-colors hover:bg-gray-50">
+              <Link
+                key={campaign.id}
+                href={`/marketing/campaigns/${campaign.id}`}
+                className="flex items-center justify-between px-6 py-4 transition-colors hover:bg-gray-50"
+              >
                 <div className="flex-1">
                   <div className="flex items-center gap-2">
                     <h3 className="font-medium text-[#1a1a2e]">{campaign.name}</h3>
@@ -155,7 +165,7 @@ export default async function MarketingPage() {
                     </span>
                   )}
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         )}

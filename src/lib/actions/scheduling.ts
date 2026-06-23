@@ -101,20 +101,19 @@ export async function getUpcomingClasses(programId?: string) {
   });
 }
 
-export async function generateClassesFromTemplates(date: Date) {
-  const session = await auth();
-  if (!session?.user?.schoolId) throw new Error("Unauthorized");
-
+async function generateForDateCore(date: Date, schoolId: string) {
   const dayOfWeek = date.getDay();
   const templates = await prisma.classTemplate.findMany({
     where: {
-      program: { schoolId: session.user.schoolId },
+      program: { schoolId },
       dayOfWeek,
     },
     include: { program: true },
   });
 
-  const results = [];
+  let generated = 0;
+  let skipped = 0;
+
   for (const template of templates) {
     const [startHour, startMin] = template.startTime.split(":").map(Number);
     const [endHour, endMin] = template.endTime.split(":").map(Number);
@@ -134,7 +133,7 @@ export async function generateClassesFromTemplates(date: Date) {
     });
 
     if (!existing) {
-      const cls = await prisma.class.create({
+      await prisma.class.create({
         data: {
           programId: template.programId,
           templateId: template.id,
@@ -143,12 +142,59 @@ export async function generateClassesFromTemplates(date: Date) {
           maxStudents: template.program.maxStudents || undefined,
         },
       });
-      results.push(cls);
+      generated++;
+    } else {
+      skipped++;
     }
   }
 
+  return { generated, skipped };
+}
+
+export async function generateClassesFromTemplates(date: Date) {
+  const session = await auth();
+  if (!session?.user?.schoolId) throw new Error("Unauthorized");
+
+  const { generated } = await generateForDateCore(date, session.user.schoolId);
+
   revalidatePath("/scheduling");
-  return results;
+  return [];
+}
+
+export async function generateClassesForDateRange(
+  startDate: Date,
+  endDate: Date,
+  dayOfWeek: number[]
+) {
+  const session = await auth();
+  if (!session?.user?.schoolId) throw new Error("Unauthorized");
+
+  let totalGenerated = 0;
+  let totalSkipped = 0;
+  const errors: string[] = [];
+
+  const current = new Date(startDate);
+  current.setHours(0, 0, 0, 0);
+  const end = new Date(endDate);
+  end.setHours(23, 59, 59, 999);
+
+  while (current <= end) {
+    if (dayOfWeek.includes(current.getDay())) {
+      try {
+        const { generated, skipped } = await generateForDateCore(current, session.user.schoolId);
+        totalGenerated += generated;
+        totalSkipped += skipped;
+      } catch (e) {
+        errors.push(
+          `${current.toISOString().split("T")[0]}: ${e instanceof Error ? e.message : String(e)}`
+        );
+      }
+    }
+    current.setDate(current.getDate() + 1);
+  }
+
+  revalidatePath("/scheduling");
+  return { totalGenerated, totalSkipped, errors };
 }
 
 export async function recordAttendance(classId: string, studentId: string, status: string = "present") {

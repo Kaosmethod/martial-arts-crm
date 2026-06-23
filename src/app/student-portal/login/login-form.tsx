@@ -29,7 +29,7 @@ export function StudentLoginForm() {
     <div className="flex min-h-screen items-center justify-center bg-gray-50">
       <div className="w-full max-w-sm rounded-xl border border-[#e2e8f0] bg-white p-8">
         <div className="mb-6 text-center">
-          <img src="/logo.svg" alt="MAS" className="mx-auto h-10 w-10" />
+          <img src="/logo.png" alt="MAS" className="mx-auto h-10 w-10" />
           <h1 className="mt-3 text-xl font-bold text-[#1a1a2e]">Student Portal</h1>
           <p className="mt-1 text-sm text-gray-500">Enter your email to sign in</p>
         </div>

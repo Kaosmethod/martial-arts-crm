@@ -3,6 +3,7 @@ import { getStudentSession } from "@/lib/student-auth";
 import { getStudentInvoices, getStudentMembershipInfo } from "@/lib/actions/student-payments";
 import Link from "next/link";
 import { ArrowLeft, CreditCard, DollarSign, FileText } from "lucide-react";
+import { PayOnlineButton } from "./pay-online-button";
 
 const statusStyles: Record<string, string> = {
   paid: "bg-green-50 text-green-700",
@@ -128,18 +129,25 @@ export default async function StudentPaymentsPage() {
                   <td className="px-6 py-4 text-sm text-gray-500">{inv.dueDate.toLocaleDateString()}</td>
                   <td className="px-6 py-4">
                     {inv.status === "pending" || inv.status === "overdue" ? (
-                      <form action={async () => {
-                        "use server";
-                        const { studentMakePayment } = await import("@/lib/actions/student-payments");
-                        await studentMakePayment(inv.id);
-                      }}>
-                        <button
-                          type="submit"
-                          className="rounded-lg bg-[#c53030] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#9b2c2c]"
-                        >
-                          Pay Now
-                        </button>
-                      </form>
+                      <div className="flex items-center gap-2">
+                        <form action={async () => {
+                          "use server";
+                          const { studentMakePayment } = await import("@/lib/actions/student-payments");
+                          await studentMakePayment(inv.id);
+                        }}>
+                          <button
+                            type="submit"
+                            className="rounded-lg border border-[#c53030] px-3 py-1.5 text-xs font-medium text-[#c53030] transition-colors hover:bg-[#c53030] hover:text-white"
+                          >
+                            Pay Now
+                          </button>
+                        </form>
+                        <PayOnlineButton
+                          invoiceId={inv.id}
+                          studentId={session.id}
+                          schoolId={session.schoolId}
+                        />
+                      </div>
                     ) : null}
                   </td>
                 </tr>

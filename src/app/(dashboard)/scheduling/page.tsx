@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   Plus,
   Calendar as CalendarIcon,
   Clock,
@@ -14,16 +15,19 @@ import {
   X,
   Loader2,
   BarChart3,
+  Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   getCalendarClasses,
   cancelClass,
   getStudentsForCheckin,
+  updateClassMaxStudents,
 } from "@/lib/actions/calendar";
 import {
   getPrograms,
   generateClassesFromTemplates,
+  generateClassesForDateRange,
   recordAttendance,
 } from "@/lib/actions/scheduling";
 
@@ -106,6 +110,15 @@ function CalendarApp() {
   const [attendingClass, setAttendingClass] = useState<string | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
   const [attendanceMap, setAttendanceMap] = useState<Map<string, Set<string>>>(new Map());
+  const [editingCapacity, setEditingCapacity] = useState<string | null>(null);
+  const [capacityInput, setCapacityInput] = useState<string>("");
+
+  const [showGeneratePanel, setShowGeneratePanel] = useState(false);
+  const [genStartDate, setGenStartDate] = useState("");
+  const [genEndDate, setGenEndDate] = useState("");
+  const [genDays, setGenDays] = useState<number[]>([]);
+  const [genLoading, setGenLoading] = useState(false);
+  const [genResult, setGenResult] = useState<{ totalGenerated: number; totalSkipped: number; errors: string[] } | null>(null);
 
   const fetchData = useCallback(async (y: number, m: number) => {
     setLoading(true);
@@ -149,11 +162,53 @@ function CalendarApp() {
     [classesByDate, selectedDayKey]
   );
 
+  const computedSummary = useMemo(() => {
+    if (!genStartDate || !genEndDate || genDays.length === 0) return null;
+    const templates = programs.flatMap(p => p.classTemplates.filter(t => genDays.includes(t.dayOfWeek)));
+    let matchingDays = 0;
+    const cur = new Date(genStartDate);
+    const end = new Date(genEndDate);
+    while (cur <= end) {
+      if (genDays.includes(cur.getDay())) matchingDays++;
+      cur.setDate(cur.getDate() + 1);
+    }
+    return { templates: templates.length, classes: templates.length * matchingDays };
+  }, [programs, genDays, genStartDate, genEndDate]);
+
   function goToday() {
     const now = new Date();
     setYear(now.getFullYear());
     setMonth(now.getMonth());
     setSelectedDay(now);
+  }
+
+  function openGeneratePanel() {
+    const first = new Date(year, month, 1);
+    const last = new Date(year, month + 1, 0);
+    setGenStartDate(dateKey(first));
+    setGenEndDate(dateKey(last));
+    setGenResult(null);
+    const days = new Set<number>();
+    for (const p of programs) {
+      for (const t of p.classTemplates) {
+        days.add(t.dayOfWeek);
+      }
+    }
+    setGenDays(Array.from(days).sort());
+    setShowGeneratePanel(true);
+  }
+
+  async function handleDateRangeGenerate() {
+    if (!genStartDate || !genEndDate || genDays.length === 0) return;
+    setGenLoading(true);
+    setGenResult(null);
+    try {
+      const result = await generateClassesForDateRange(new Date(genStartDate), new Date(genEndDate), genDays);
+      setGenResult(result);
+      await fetchData(year, month);
+    } finally {
+      setGenLoading(false);
+    }
   }
 
   function prevMonth() {
@@ -201,6 +256,23 @@ function CalendarApp() {
         return next;
       });
     }
+  }
+
+  function startEditCapacity(classId: string, current: number | null) {
+    setEditingCapacity(classId);
+    setCapacityInput(current !== null ? String(current) : "");
+  }
+
+  async function saveCapacity(classId: string) {
+    const val = capacityInput === "" ? null : Number(capacityInput);
+    if (val !== null && (isNaN(val) || val < 0)) return;
+    await updateClassMaxStudents(classId, val);
+    setClasses((prev) =>
+      prev.map((c) =>
+        c.id === classId ? { ...c, maxStudents: val } : c
+      )
+    );
+    setEditingCapacity(null);
   }
 
   async function handleCheckIn(classId: string, studentId: string) {
@@ -294,7 +366,128 @@ function CalendarApp() {
             >
               Today
             </button>
+            <button
+              onClick={openGeneratePanel}
+              className="flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] px-3 py-1.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+            >
+              <CalendarIcon className="h-4 w-4" /> Generate
+              <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", showGeneratePanel && "rotate-180")} />
+            </button>
           </div>
+
+          {showGeneratePanel && (
+            <div className="border-b border-[#e2e8f0] bg-gray-50/50 p-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-600">Start Date</label>
+                  <input
+                    type="date"
+                    value={genStartDate}
+                    onChange={(e) => setGenStartDate(e.target.value)}
+                    className="w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm text-gray-700 focus:border-[#c53030] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-gray-600">End Date</label>
+                  <input
+                    type="date"
+                    value={genEndDate}
+                    onChange={(e) => setGenEndDate(e.target.value)}
+                    className="w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm text-gray-700 focus:border-[#c53030] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <label className="mb-1.5 block text-xs font-medium text-gray-600">Days of Week</label>
+                <div className="flex flex-wrap gap-2">
+                  {DAYS.map((day, i) => (
+                    <label
+                      key={day}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 has-[:checked]:border-[#c53030] has-[:checked]:bg-[#c53030]/5 has-[:checked]:text-[#c53030]"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={genDays.includes(i)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setGenDays((prev) => [...prev, i]);
+                          } else {
+                            setGenDays((prev) => prev.filter((d) => d !== i));
+                          }
+                        }}
+                        className="sr-only"
+                      />
+                      {day}
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {computedSummary && (
+                <div className="mt-3 rounded-lg border border-[#e2e8f0] bg-white p-3">
+                  <p className="text-xs text-gray-500">
+                    <span className="font-medium text-[#1a1a2e]">{computedSummary.templates}</span> template{computedSummary.templates !== 1 ? "s" : ""} found
+                    &middot; estimated{" "}
+                    <span className="font-medium text-[#1a1a2e]">{computedSummary.classes}</span> class{computedSummary.classes !== 1 ? "es" : ""} to generate
+                  </p>
+                </div>
+              )}
+
+              <div className="mt-3 flex items-center gap-3">
+                <button
+                  onClick={handleDateRangeGenerate}
+                  disabled={genLoading || !genStartDate || !genEndDate || genDays.length === 0}
+                  className="flex items-center gap-2 rounded-lg bg-[#c53030] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#9b2c2c] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {genLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CalendarIcon className="h-4 w-4" />
+                  )}
+                  Generate Classes
+                </button>
+                <button
+                  onClick={() => setShowGeneratePanel(false)}
+                  className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+                >
+                  Cancel
+                </button>
+              </div>
+
+              {genResult && (
+                <div className="mt-3 rounded-lg border border-[#e2e8f0] bg-white p-3">
+                  {genResult.errors.length > 0 ? (
+                    <div className="flex items-start gap-2">
+                      <X className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                      <div>
+                        <p className="text-sm font-medium text-red-600">Errors occurred</p>
+                        <ul className="mt-1 list-inside list-disc text-xs text-red-500">
+                          {genResult.errors.map((err, i) => (
+                            <li key={i}>{err}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-green-500" />
+                      <p className="text-sm text-gray-700">
+                        Generated{" "}
+                        <span className="font-semibold text-[#1a1a2e]">{genResult.totalGenerated}</span> class{genResult.totalGenerated !== 1 ? "es" : ""}
+                        {genResult.totalSkipped > 0 && (
+                          <>
+                            {" "}&middot;{" "}
+                            <span className="font-semibold text-[#1a1a2e]">{genResult.totalSkipped}</span> skipped (already exist)
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Day Headers */}
           <div className="grid grid-cols-7 border-b border-[#e2e8f0]">
@@ -449,7 +642,42 @@ function CalendarApp() {
                         <span className="flex items-center gap-1">
                           <Users className="h-3 w-3" />
                           {c._count.attendance}
-                          {capacity ? ` / ${capacity}` : ""}
+                          {editingCapacity === c.id ? (
+                            <span className="inline-flex items-center gap-1 ml-1">
+                              <span className="text-gray-400">/</span>
+                              <input
+                                type="number"
+                                min="0"
+                                value={capacityInput}
+                                onChange={(e) => setCapacityInput(e.target.value)}
+                                className="w-14 rounded border border-[#e2e8f0] px-1 py-0.5 text-xs text-gray-700 focus:border-[#c53030] focus:outline-none"
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") saveCapacity(c.id);
+                                  if (e.key === "Escape") setEditingCapacity(null);
+                                }}
+                                autoFocus
+                              />
+                              <button
+                                onClick={() => saveCapacity(c.id)}
+                                className="rounded bg-[#c53030] px-1.5 py-0.5 text-[10px] font-medium text-white hover:bg-[#9b2c2c]"
+                              >
+                                Save
+                              </button>
+                            </span>
+                          ) : (
+                            <>
+                              {capacity !== null ? ` / ${capacity}` : ""}
+                              <button
+                                onClick={() => startEditCapacity(c.id, capacity)}
+                                className="ml-1 rounded p-0.5 text-gray-300 transition-colors hover:text-[#c53030]"
+                                title="Edit capacity"
+                              >
+                                <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                  <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                </svg>
+                              </button>
+                            </>
+                          )}
                         </span>
                       </div>
 

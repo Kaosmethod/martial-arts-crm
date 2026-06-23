@@ -85,6 +85,18 @@ export async function getClassDetail(classId: string) {
   });
 }
 
+export async function updateClassMaxStudents(classId: string, maxStudents: number | null) {
+  const session = await auth();
+  if (!session?.user?.schoolId) throw new Error("Unauthorized");
+
+  await prisma.class.update({
+    where: { id: classId },
+    data: { maxStudents },
+  });
+
+  revalidatePath("/scheduling");
+}
+
 export async function getStudentsForCheckin() {
   const session = await auth();
   if (!session?.user?.schoolId) return [];

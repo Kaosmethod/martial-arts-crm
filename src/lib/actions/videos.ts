@@ -13,6 +13,10 @@ const videoSchema = z.object({
   disciplines: z.string().optional().or(z.literal("")),
   ranks: z.string().optional().or(z.literal("")),
   visibility: z.string().optional().or(z.literal("students")),
+  studentId: z.string().optional().or(z.literal("")),
+  downloadable: z.boolean().optional(),
+  releaseOrder: z.coerce.number().int().optional(),
+  releaseSchedule: z.string().optional().or(z.literal("")),
 });
 
 export type VideoFormData = z.infer<typeof videoSchema>;
@@ -24,7 +28,7 @@ export async function getVideos(schoolId?: string, discipline?: string, rank?: s
 
   const videos = await prisma.video.findMany({
     where: { schoolId: sid },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ releaseOrder: "asc" }, { createdAt: "desc" }],
   });
 
   let filtered = videos;
@@ -72,6 +76,10 @@ export async function createVideo(data: VideoFormData) {
       disciplines: parsed.disciplines || null,
       ranks: parsed.ranks || null,
       visibility: parsed.visibility || "students",
+      studentId: parsed.studentId || null,
+      downloadable: parsed.downloadable ?? false,
+      releaseOrder: parsed.releaseOrder ?? null,
+      releaseSchedule: parsed.releaseSchedule || null,
     },
   });
 
@@ -100,6 +108,10 @@ export async function updateVideo(id: string, data: VideoFormData) {
       disciplines: parsed.disciplines || null,
       ranks: parsed.ranks || null,
       visibility: parsed.visibility || "students",
+      studentId: parsed.studentId || null,
+      downloadable: parsed.downloadable ?? false,
+      releaseOrder: parsed.releaseOrder ?? null,
+      releaseSchedule: parsed.releaseSchedule || null,
     },
   });
 
@@ -142,12 +154,17 @@ export async function getVideosForStudent(studentId: string) {
   const videos = await prisma.video.findMany({
     where: {
       schoolId: student.schoolId,
-      visibility: { in: ["students", "public"] },
+      OR: [
+        { visibility: { in: ["students", "public"] } },
+        { studentId: student.id },
+      ],
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ releaseOrder: "asc" }, { createdAt: "desc" }],
   });
 
   return videos.filter((v) => {
+    if (v.studentId === student.id) return true;
+    if (v.visibility === "private" && v.studentId !== student.id) return false;
     if (!v.disciplines && !v.ranks) return true;
     let matchDiscipline = true;
     let matchRank = true;
@@ -171,5 +188,69 @@ export async function getVideosForStudent(studentId: string) {
     }
 
     return matchDiscipline && matchRank;
+  });
+}
+
+export async function markVideoWatched(videoId: string, studentId: string) {
+  const progress = await prisma.videoProgress.upsert({
+    where: { videoId_studentId: { videoId, studentId } },
+    update: { watched: true, watchedAt: new Date() },
+    create: { videoId, studentId, watched: true, watchedAt: new Date() },
+  });
+  return progress;
+}
+
+export async function incrementVideoDownload(videoId: string, studentId: string) {
+  const progress = await prisma.videoProgress.upsert({
+    where: { videoId_studentId: { videoId, studentId } },
+    update: { downloadCount: { increment: 1 } },
+    create: { videoId, studentId, downloadCount: 1 },
+  });
+  return progress;
+}
+
+export async function getAvailableVideosForStudent(studentId: string) {
+  const student = await prisma.student.findUnique({
+    where: { id: studentId },
+    include: {
+      videoProgress: true,
+      beltHistory: { orderBy: { promotedAt: "desc" }, take: 1 },
+    },
+  });
+  if (!student) return [];
+
+  const allVideos = await getVideosForStudent(studentId);
+
+  return allVideos.map((v) => {
+    const progress = student.videoProgress.find((p) => p.videoId === v.id);
+    const schedule = v.releaseSchedule ? JSON.parse(v.releaseSchedule) : null;
+
+    let released = true;
+    if (v.studentId === student.id) released = true;
+    else if (schedule?.type === "interval" && !progress?.releasedAt) {
+      released = false;
+      const prevVideos = allVideos
+        .filter((ov) => ov.id !== v.id && ov.releaseOrder != null && ov.releaseOrder < (v.releaseOrder ?? 999))
+        .sort((a, b) => (a.releaseOrder ?? 0) - (b.releaseOrder ?? 0));
+      const prevProgress = prevVideos.map((pv) => student.videoProgress.find((p) => p.videoId === pv.id));
+      const allPrevWatched = prevProgress.every((p) => p?.watched);
+      if (allPrevWatched && prevVideos.length > 0) {
+        const lastWatched = prevProgress
+          .filter((p) => p?.watchedAt)
+          .sort((a, b) => (b?.watchedAt?.getTime() ?? 0) - (a?.watchedAt?.getTime() ?? 0))[0];
+        if (lastWatched?.watchedAt) {
+          const daysSince = (Date.now() - lastWatched.watchedAt.getTime()) / (1000 * 60 * 60 * 24);
+          if (daysSince >= schedule.daysBetween) released = true;
+        }
+      } else if (prevVideos.length === 0) {
+        released = true;
+      }
+    }
+
+    return {
+      ...v,
+      progress: progress ?? null,
+      released,
+    };
   });
 }

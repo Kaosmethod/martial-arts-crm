@@ -44,3 +44,6 @@ yarn-error.log*
 *.db-journal
 
 /src/generated/prisma
+build.log
+*.tsbuildinfo
+.next_trace*

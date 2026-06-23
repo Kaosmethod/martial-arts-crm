@@ -17,6 +17,7 @@ export default function SettingsLayout({
     { name: "Staff & Roles", href: "/settings/staff" },
     { name: "Logs", href: "/settings/logs" },
     { name: "Payment Recovery", href: "/settings/dunning" },
+    { name: "Notifications", href: "/settings/notifications" },
   ];
 
   return (

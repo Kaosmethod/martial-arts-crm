@@ -7,6 +7,8 @@ const tabs = [
   { name: "Overview", href: "/marketing" },
   { name: "Lead Capture", href: "/marketing/lead-capture" },
   { name: "Leads", href: "/marketing/leads" },
+  { name: "Messages", href: "/marketing/messages" },
+  { name: "Alerts", href: "/marketing/alerts" },
 ];
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { sendEmail, sendSms } from "@/lib/notifications";
 
 const dunningRuleSchema = z.object({
   name: z.string().optional(),
@@ -104,6 +105,22 @@ export async function runDunningCycle() {
         },
       });
       attemptsCreated++;
+
+      if (rule.sendEmailReminder && invoice.student.email) {
+        await sendEmail({
+          to: invoice.student.email,
+          subject: `Payment Reminder - Invoice #${invoice.id}`,
+          html: `<p>Dear ${invoice.student.firstName},</p><p>This is a reminder that invoice #${invoice.id} is now overdue. Please make your payment as soon as possible.</p>`,
+          schoolId: session.user.schoolId,
+        });
+      }
+      if (rule.sendSmsReminder && invoice.student.phone) {
+        await sendSms({
+          to: invoice.student.phone,
+          body: `Payment Reminder: Invoice #${invoice.id} is overdue. Please pay as soon as possible.`,
+          schoolId: session.user.schoolId,
+        });
+      }
     } else if (attemptCount < rule.maxAttempts) {
       if (!lastAttempt) continue;
       const daysSinceLastAttempt = Math.floor(
@@ -120,6 +137,22 @@ export async function runDunningCycle() {
         },
       });
       attemptsCreated++;
+
+      if (rule.sendEmailReminder && invoice.student.email) {
+        await sendEmail({
+          to: invoice.student.email,
+          subject: `Payment Reminder - Invoice #${invoice.id}`,
+          html: `<p>Dear ${invoice.student.firstName},</p><p>This is follow-up reminder that invoice #${invoice.id} is overdue. Please make your payment to avoid service interruption.</p>`,
+          schoolId: session.user.schoolId,
+        });
+      }
+      if (rule.sendSmsReminder && invoice.student.phone) {
+        await sendSms({
+          to: invoice.student.phone,
+          body: `Reminder: Invoice #${invoice.id} is still overdue. Please pay now to avoid service interruption.`,
+          schoolId: session.user.schoolId,
+        });
+      }
     }
 
     if (attemptCount >= rule.maxAttempts - 1) {

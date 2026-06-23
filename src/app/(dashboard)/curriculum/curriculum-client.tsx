@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
-import { Plus, Pencil, Trash2, Search, PlayCircle, X, AlertCircle } from "lucide-react";
-import { createCurriculumItem, updateCurriculumItem, deleteCurriculumItem } from "@/lib/actions/curriculum";
+import { useState } from "react";
+import { Plus, Pencil, Trash2, Search, PlayCircle, X, AlertCircle, Wand2, Play, ChevronDown } from "lucide-react";
+import { createCurriculumItem, updateCurriculumItem, deleteCurriculumItem, deleteAllCurriculumItems, generateCurriculumFromTemplate } from "@/lib/actions/curriculum";
 import type { CurriculumFormData } from "@/lib/actions/curriculum";
 
 type Belt = { name: string; color: string; sortOrder: number; discipline: string };
@@ -22,6 +22,7 @@ export default function CurriculumClient({
   const [discipline, setDiscipline] = useState(disciplines[0] || "general");
   const [search, setSearch] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const [showGenerateModal, setShowGenerateModal] = useState(false);
   const [editing, setEditing] = useState<CurriculumItem | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -48,6 +49,16 @@ export default function CurriculumClient({
     }
   };
 
+  const handleBulkDelete = async () => {
+    if (!confirm(`Delete ALL curriculum items for ${discipline.toUpperCase()}? This cannot be undone.`)) return;
+    try {
+      await deleteAllCurriculumItems(discipline);
+      setItems((prev) => prev.filter((i) => i.discipline !== discipline));
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Failed to delete");
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -56,27 +67,43 @@ export default function CurriculumClient({
           <h1 className="text-2xl font-bold text-[#1a1a2e]">Curriculum</h1>
           <p className="mt-1 text-sm text-gray-500">Manage techniques and requirements per belt rank</p>
         </div>
-        <button
-          onClick={() => { setEditing(null); setShowModal(true); setError(""); }}
-          className="inline-flex items-center gap-2 rounded-lg bg-[#1a1a2e] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#333]"
-        >
-          <Plus className="h-4 w-4" /> Add Item
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowGenerateModal(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-[#d4af37] px-4 py-2.5 text-sm font-medium text-[#d4af37] transition-colors hover:bg-[#d4af37]/5"
+          >
+            <Wand2 className="h-4 w-4" /> Auto-Generate
+          </button>
+          <button
+            onClick={() => { setEditing(null); setShowModal(true); setError(""); }}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#1a1a2e] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#333]"
+          >
+            <Plus className="h-4 w-4" /> Add Item
+          </button>
+        </div>
       </div>
 
-      {/* Discipline Tabs */}
-      <div className="flex gap-2 border-b border-[#e2e8f0] pb-2">
-        {disciplines.map((d) => (
-          <button
-            key={d}
-            onClick={() => setDiscipline(d)}
-            className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
-              discipline === d ? "bg-[#1a1a2e] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            }`}
-          >
-            {d.toUpperCase()}
-          </button>
-        ))}
+      {/* Discipline Tabs + Bulk Actions */}
+      <div className="flex items-center justify-between border-b border-[#e2e8f0] pb-2">
+        <div className="flex gap-2">
+          {disciplines.map((d) => (
+            <button
+              key={d}
+              onClick={() => setDiscipline(d)}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                discipline === d ? "bg-[#1a1a2e] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              }`}
+            >
+              {d.toUpperCase()}
+            </button>
+          ))}
+        </div>
+        <button
+          onClick={handleBulkDelete}
+          className="rounded-lg px-3 py-1.5 text-xs font-medium text-red-500 hover:bg-red-50"
+        >
+          Clear All {discipline.toUpperCase()}
+        </button>
       </div>
 
       {/* Search */}
@@ -94,7 +121,7 @@ export default function CurriculumClient({
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#e2e8f0] bg-white py-16">
           <AlertCircle className="mb-4 h-12 w-12 text-gray-300" />
           <h3 className="text-lg font-medium text-[#1a1a2e]">No curriculum items</h3>
-          <p className="mt-1 text-sm text-gray-500">Add techniques and requirements for each belt rank.</p>
+          <p className="mt-1 text-sm text-gray-500">Add items manually or use Auto-Generate to create a starter set.</p>
         </div>
       )}
 
@@ -130,13 +157,13 @@ export default function CurriculumClient({
                     </div>
                     {item.description && <p className="mt-0.5 text-xs text-gray-500">{item.description}</p>}
                     {item.video && (
-                      <a href={item.video.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-[#c53030] hover:underline">
+                      <a href={item.video.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-[#d4af37] hover:underline">
                         <PlayCircle className="h-3 w-3" /> {item.video.title}
                       </a>
                     )}
                   </div>
                   <div className="flex items-center gap-1">
-                    <span className="text-xs text-gray-400">{item._count.progress} completed</span>
+                    <span className="text-xs text-gray-400">{item._count.progress} tracked</span>
                     <button onClick={() => { setEditing(item); setShowModal(true); setError(""); }} className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-[#1a1a2e]">
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -173,6 +200,27 @@ export default function CurriculumClient({
             } finally { setSaving(false); }
           }}
           onClose={() => { setShowModal(false); setEditing(null); setError(""); }}
+          saving={saving}
+          error={error}
+        />
+      )}
+
+      {/* Auto-Generate Modal */}
+      {showGenerateModal && (
+        <GenerateModal
+          discipline={discipline}
+          disciplines={disciplines}
+          onGenerate={async (disc, template) => {
+            setSaving(true); setError("");
+            try {
+              const result = await generateCurriculumFromTemplate(disc, template);
+              setShowGenerateModal(false);
+              window.location.reload();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "Failed to generate");
+            } finally { setSaving(false); }
+          }}
+          onClose={() => { setShowGenerateModal(false); setError(""); }}
           saving={saving}
           error={error}
         />
@@ -253,6 +301,101 @@ function CurriculumModal({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function GenerateModal({
+  discipline, disciplines, onGenerate, onClose, saving, error,
+}: {
+  discipline: string;
+  disciplines: string[];
+  onGenerate: (discipline: string, template: string) => Promise<void>;
+  onClose: () => void;
+  saving: boolean;
+  error: string;
+}) {
+  const [selectedDiscipline, setSelectedDiscipline] = useState(discipline);
+  const [templates, setTemplates] = useState<string[]>([discipline]);
+  const [selectedTemplate, setSelectedTemplate] = useState(discipline);
+
+  const available = disciplines.filter((d) => {
+    return ["bjj", "muay-thai", "karate", "tkd", "judo"].includes(d);
+  });
+
+  const handleGenerate = () => {
+    onGenerate(selectedDiscipline, selectedTemplate);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+      <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Wand2 className="h-5 w-5 text-[#d4af37]" />
+            <h2 className="text-lg font-semibold text-[#1a1a2e]">Auto-Generate Curriculum</h2>
+          </div>
+          <button onClick={onClose}><X className="h-5 w-5 text-gray-400" /></button>
+        </div>
+
+        {error && <div className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+
+        <p className="mb-4 text-sm text-gray-500">
+          Generate a starter set of curriculum items for a discipline. Items will be created for each belt rank you have configured.
+        </p>
+
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Discipline</label>
+            <div className="flex flex-wrap gap-2">
+              {available.map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => { setSelectedDiscipline(d); setSelectedTemplate(d); }}
+                  className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                    selectedDiscipline === d
+                      ? "bg-[#1a1a2e] text-white"
+                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  }`}
+                >
+                  {d.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Template</label>
+            <div className="rounded-lg border border-[#e2e8f0] bg-gray-50 p-3">
+              <p className="text-sm font-medium text-[#1a1a2e]">
+                {selectedTemplate === "bjj" ? "Brazilian Jiu-Jitsu Foundation" :
+                 selectedTemplate === "karate" ? "Karate Foundation" :
+                 selectedTemplate === "muay-thai" ? "Muay Thai Foundation" :
+                 selectedTemplate === "tkd" ? "Taekwondo Foundation" :
+                 selectedTemplate === "judo" ? "Judo Foundation" : "Standard"}
+              </p>
+              <p className="mt-1 text-xs text-gray-500">
+                {selectedTemplate === "bjj" ? "3 ranks (white, blue, purple), 28 items" :
+                 selectedTemplate === "karate" ? "2 ranks (white, yellow), 15 items" :
+                 "Basic technique and requirement items per rank"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-6 flex justify-end gap-3">
+          <button type="button" onClick={onClose}
+            className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+            Cancel
+          </button>
+          <button type="button" onClick={handleGenerate} disabled={saving}
+            className="inline-flex items-center gap-2 rounded-lg bg-[#d4af37] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#b8962e] disabled:opacity-50">
+            <Wand2 className="h-4 w-4" />
+            {saving ? "Generating..." : "Generate"}
+          </button>
+        </div>
       </div>
     </div>
   );

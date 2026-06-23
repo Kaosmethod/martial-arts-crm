@@ -9,6 +9,7 @@ import {
 } from "@/lib/actions/scheduling";
 import { checkForDropInCharge, acknowledgeDropInCharge } from "@/lib/actions/drop-in-billing";
 import { getSchoolBranding } from "@/lib/actions/school-branding";
+import { quickCreateStudent, checkInWalkin } from "@/lib/actions/kiosk";
 import { cn } from "@/lib/utils";
 import { Search, ArrowLeft, WifiOff, Check, Clock, DollarSign } from "lucide-react";
 
@@ -164,6 +165,14 @@ export default function KioskPage() {
     reason: string;
     attendanceId?: string;
   } | null>(null);
+  const [walkinOpen, setWalkinOpen] = useState(false);
+  const [walkinForm, setWalkinForm] = useState({
+    firstName: "",
+    lastName: "",
+    phone: "",
+    email: "",
+  });
+  const [walkinPending, setWalkinPending] = useState(false);
 
   useEffect(() => {
     getTodayClasses().then(setClasses);
@@ -234,6 +243,32 @@ export default function KioskPage() {
     setDropInCharge(null);
   }
 
+  async function handleWalkinSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedClass) return;
+    setWalkinPending(true);
+    try {
+      const { firstName, lastName, phone, email } = walkinForm;
+      const student = await quickCreateStudent({ firstName, lastName, phone, email: email || undefined });
+      const result = await checkInWalkin(selectedClass.id, student.id);
+      const data = await getClassWithAttendance(selectedClass.id);
+      setClassData(data);
+      if (result.dropInCharge?.isDropIn) {
+        setDropInCharge({
+          studentId: student.id,
+          studentName: `${student.firstName} ${student.lastName}`,
+          amount: result.dropInCharge.price,
+          reason: result.dropInCharge.reason,
+          attendanceId: result.attendance?.id,
+        });
+      }
+      setWalkinOpen(false);
+      setWalkinForm({ firstName: "", lastName: "", phone: "", email: "" });
+    } finally {
+      setWalkinPending(false);
+    }
+  }
+
   const filteredStudents = useMemo(() => {
     if (!classData) return [];
     const q = search.toLowerCase();
@@ -294,6 +329,77 @@ export default function KioskPage() {
             </div>
           </div>
         )}
+        {walkinOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+            <div className="mx-4 w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
+              <h2 className="mb-6 text-xl font-bold text-[#1a1a2e]">Walk-in Student</h2>
+              <form onSubmit={handleWalkinSubmit} className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-gray-700">First Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={walkinForm.firstName}
+                    onChange={(e) => setWalkinForm({ ...walkinForm, firstName: e.target.value })}
+                    className="w-full rounded-xl border-2 border-[#e2e8f0] bg-white px-4 py-3 text-base outline-none focus:border-[#c53030] focus:ring-1 focus:ring-[#c53030]"
+                    placeholder="John"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-gray-700">Last Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={walkinForm.lastName}
+                    onChange={(e) => setWalkinForm({ ...walkinForm, lastName: e.target.value })}
+                    className="w-full rounded-xl border-2 border-[#e2e8f0] bg-white px-4 py-3 text-base outline-none focus:border-[#c53030] focus:ring-1 focus:ring-[#c53030]"
+                    placeholder="Doe"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-gray-700">Phone</label>
+                  <input
+                    type="tel"
+                    required
+                    value={walkinForm.phone}
+                    onChange={(e) => setWalkinForm({ ...walkinForm, phone: e.target.value })}
+                    className="w-full rounded-xl border-2 border-[#e2e8f0] bg-white px-4 py-3 text-base outline-none focus:border-[#c53030] focus:ring-1 focus:ring-[#c53030]"
+                    placeholder="(555) 123-4567"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-gray-700">Email (optional)</label>
+                  <input
+                    type="email"
+                    value={walkinForm.email}
+                    onChange={(e) => setWalkinForm({ ...walkinForm, email: e.target.value })}
+                    className="w-full rounded-xl border-2 border-[#e2e8f0] bg-white px-4 py-3 text-base outline-none focus:border-[#c53030] focus:ring-1 focus:ring-[#c53030]"
+                    placeholder="john@example.com"
+                  />
+                </div>
+                <div className="flex gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWalkinOpen(false);
+                      setWalkinForm({ firstName: "", lastName: "", phone: "", email: "" });
+                    }}
+                    className="flex-1 rounded-xl border border-[#e2e8f0] bg-white py-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={walkinPending}
+                    className="flex-1 rounded-xl bg-[#c53030] py-3 text-sm font-medium text-white transition-colors hover:bg-[#9b2c2c] disabled:opacity-50"
+                  >
+                    {walkinPending ? "Checking in..." : "Check In"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
         <div className="min-h-screen bg-gray-50">
         <header className="sticky top-0 z-10 border-b border-[#e2e8f0] bg-white px-6 py-4">
           <div className="mx-auto flex max-w-6xl items-center gap-4">
@@ -334,9 +440,15 @@ export default function KioskPage() {
               placeholder="Search students..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-xl border-2 border-[#e2e8f0] bg-white py-4 pl-12 pr-4 text-lg outline-none focus:border-[#c53030] focus:ring-1 focus:ring-[#c53030]"
+              className="w-full rounded-xl border-2 border-[#e2e8f0] bg-white py-4 pl-12 pr-36 text-lg outline-none focus:border-[#c53030] focus:ring-1 focus:ring-[#c53030]"
               autoFocus
             />
+            <button
+              onClick={() => setWalkinOpen(true)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-[#c53030] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#9b2c2c]"
+            >
+              Walk-in
+            </button>
           </div>
 
           <div className="space-y-3">

@@ -23,6 +23,8 @@ import {
   Shield,
   Upload,
   Link,
+  Download,
+  Lock,
 } from "lucide-react";
 import type { VideoFormData } from "@/lib/actions/videos";
 
@@ -34,6 +36,7 @@ const VISIBILITY_OPTIONS = [
   { value: "students", label: "Students", icon: Users },
   { value: "staff", label: "Staff Only", icon: Shield },
   { value: "public", label: "Public", icon: Globe },
+  { value: "private", label: "Private", icon: Lock },
 ];
 
 function parseJsonArray(val: string | null): string[] {
@@ -109,9 +112,36 @@ function VideoForm({
     initial ? parseJsonArray(initial.ranks) : []
   );
   const [visibility, setVisibility] = useState(initial?.visibility || "students");
+  const [studentId, setStudentId] = useState(initial?.studentId || "");
+  const [downloadable, setDownloadable] = useState(initial?.downloadable || false);
+  const [releaseOrder, setReleaseOrder] = useState(String(initial?.releaseOrder ?? ""));
+  const [releaseScheduleType, setReleaseScheduleType] = useState("all-at-once");
+  const [releaseInterval, setReleaseInterval] = useState("14");
+  const [students, setStudents] = useState<Array<{ id: string; firstName: string; lastName: string }>>([]);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (initial?.releaseSchedule) {
+      try {
+        const sched = JSON.parse(initial.releaseSchedule);
+        if (sched.type === "interval") {
+          setReleaseScheduleType("interval");
+          setReleaseInterval(String(sched.daysBetween || 14));
+        }
+      } catch {}
+    }
+  }, [initial]);
+
+  useEffect(() => {
+    if (visibility === "private") {
+      fetch("/api/students-list")
+        .then((r) => r.json())
+        .then((data) => setStudents(data.students || []))
+        .catch(() => {});
+    }
+  }, [visibility]);
 
   function toggleDiscipline(d: string) {
     setDisciplines((prev) =>
@@ -152,6 +182,13 @@ function VideoForm({
     }
   }
 
+  function buildReleaseSchedule(): string | null {
+    if (releaseScheduleType === "interval") {
+      return JSON.stringify({ type: "interval", daysBetween: parseInt(releaseInterval) || 14 });
+    }
+    return null;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -168,6 +205,10 @@ function VideoForm({
         disciplines: disciplines.length > 0 ? JSON.stringify(disciplines) : "",
         ranks: ranks.length > 0 ? JSON.stringify(ranks) : "",
         visibility,
+        studentId: visibility === "private" ? studentId : "",
+        downloadable,
+        releaseOrder: releaseOrder ? parseInt(releaseOrder) : undefined,
+        releaseSchedule: buildReleaseSchedule() || "",
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save");
@@ -184,40 +225,24 @@ function VideoForm({
 
       <div>
         <label className="block text-sm font-medium text-gray-700">Title</label>
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm focus:border-[#c53030] focus:outline-none focus:ring-1 focus:ring-[#c53030]"
-          placeholder="e.g. Armbar from Guard"
-        />
+        <input type="text" value={title} onChange={(e) => setTitle(e.target.value)}
+          className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm focus:border-[#1a1a2e] focus:outline-none focus:ring-1 focus:ring-[#1a1a2e]"
+          placeholder="e.g. Armbar from Guard" />
       </div>
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-2">Source</label>
         <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={() => setSourceType("url")}
-            className={cn(
-              "flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
-              sourceType === "url"
-                ? "border-[#c53030] bg-[#c53030]/5 text-[#c53030]"
-                : "border-[#e2e8f0] text-gray-500 hover:border-[#c53030]/30"
-            )}
-          >
+          <button type="button" onClick={() => setSourceType("url")}
+            className={cn("flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
+              sourceType === "url" ? "border-[#1a1a2e] bg-[#1a1a2e]/5 text-[#1a1a2e]"
+                : "border-[#e2e8f0] text-gray-500 hover:border-[#1a1a2e]/30")}>
             <Link className="h-4 w-4" /> External URL
           </button>
-          <button
-            type="button"
-            onClick={() => setSourceType("upload")}
-            className={cn(
-              "flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
-              sourceType === "upload"
-                ? "border-[#c53030] bg-[#c53030]/5 text-[#c53030]"
-                : "border-[#e2e8f0] text-gray-500 hover:border-[#c53030]/30"
-            )}
-          >
+          <button type="button" onClick={() => setSourceType("upload")}
+            className={cn("flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors",
+              sourceType === "upload" ? "border-[#1a1a2e] bg-[#1a1a2e]/5 text-[#1a1a2e]"
+                : "border-[#e2e8f0] text-gray-500 hover:border-[#1a1a2e]/30")}>
             <Upload className="h-4 w-4" /> Upload File
           </button>
         </div>
@@ -226,13 +251,9 @@ function VideoForm({
       {sourceType === "url" ? (
         <div>
           <label className="block text-sm font-medium text-gray-700">Video URL</label>
-          <input
-            type="text"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm focus:border-[#c53030] focus:outline-none focus:ring-1 focus:ring-[#c53030]"
-            placeholder="https://youtube.com/watch?v=..."
-          />
+          <input type="text" value={url} onChange={(e) => setUrl(e.target.value)}
+            className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm focus:border-[#1a1a2e] focus:outline-none focus:ring-1 focus:ring-[#1a1a2e]"
+            placeholder="https://youtube.com/watch?v=..." />
         </div>
       ) : (
         <div>
@@ -242,16 +263,10 @@ function VideoForm({
               <div className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3">
                 <Film className="h-5 w-5 text-green-600" />
                 <span className="flex-1 truncate text-sm text-green-700">{url.split("/").pop()}</span>
-                <button
-                  type="button"
-                  onClick={() => setUrl("")}
-                  className="text-sm text-red-500 hover:underline"
-                >
-                  Remove
-                </button>
+                <button type="button" onClick={() => setUrl("")} className="text-sm text-red-500 hover:underline">Remove</button>
               </div>
             ) : (
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-[#e2e8f0] px-6 py-8 transition-colors hover:border-[#c53030]/30 hover:bg-gray-50">
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-[#e2e8f0] px-6 py-8 transition-colors hover:border-[#1a1a2e]/30 hover:bg-gray-50">
                 {uploading ? (
                   <Loader2 className="mb-2 h-8 w-8 animate-spin text-gray-400" />
                 ) : (
@@ -270,29 +285,18 @@ function VideoForm({
 
       <div>
         <label className="block text-sm font-medium text-gray-700">Description</label>
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={3}
-          className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm focus:border-[#c53030] focus:outline-none focus:ring-1 focus:ring-[#c53030]"
-        />
+        <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3}
+          className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm focus:border-[#1a1a2e] focus:outline-none focus:ring-1 focus:ring-[#1a1a2e]" />
       </div>
 
       <div>
         <label className="block text-sm font-medium text-gray-700">Disciplines</label>
         <div className="mt-1 flex flex-wrap gap-2">
           {DISCIPLINES.map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => toggleDiscipline(d)}
-              className={cn(
-                "rounded-lg border px-3 py-1 text-xs font-medium transition-colors",
-                disciplines.includes(d)
-                  ? "border-[#c53030] bg-[#c53030]/5 text-[#c53030]"
-                  : "border-[#e2e8f0] text-gray-500 hover:border-[#c53030]/30"
-              )}
-            >
+            <button key={d} type="button" onClick={() => toggleDiscipline(d)}
+              className={cn("rounded-lg border px-3 py-1 text-xs font-medium transition-colors",
+                disciplines.includes(d) ? "border-[#1a1a2e] bg-[#1a1a2e]/5 text-[#1a1a2e]"
+                  : "border-[#e2e8f0] text-gray-500 hover:border-[#1a1a2e]/30")}>
               {d.replace("-", " ")}
             </button>
           ))}
@@ -303,17 +307,10 @@ function VideoForm({
         <label className="block text-sm font-medium text-gray-700">Ranks</label>
         <div className="mt-1 flex flex-wrap gap-2">
           {RANKS.map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => toggleRank(r)}
-              className={cn(
-                "rounded-lg border px-3 py-1 text-xs font-medium capitalize transition-colors",
-                ranks.includes(r)
-                  ? "border-[#c53030] bg-[#c53030]/5 text-[#c53030]"
-                  : "border-[#e2e8f0] text-gray-500 hover:border-[#c53030]/30"
-              )}
-            >
+            <button key={r} type="button" onClick={() => toggleRank(r)}
+              className={cn("rounded-lg border px-3 py-1 text-xs font-medium capitalize transition-colors",
+                ranks.includes(r) ? "border-[#1a1a2e] bg-[#1a1a2e]/5 text-[#1a1a2e]"
+                  : "border-[#e2e8f0] text-gray-500 hover:border-[#1a1a2e]/30")}>
               {r}
             </button>
           ))}
@@ -324,17 +321,10 @@ function VideoForm({
         <label className="block text-sm font-medium text-gray-700">Visibility</label>
         <div className="mt-1 flex gap-2">
           {VISIBILITY_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setVisibility(opt.value)}
-              className={cn(
-                "flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
-                visibility === opt.value
-                  ? "border-[#c53030] bg-[#c53030]/5 text-[#c53030]"
-                  : "border-[#e2e8f0] text-gray-500 hover:border-[#c53030]/30"
-              )}
-            >
+            <button key={opt.value} type="button" onClick={() => setVisibility(opt.value)}
+              className={cn("flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
+                visibility === opt.value ? "border-[#1a1a2e] bg-[#1a1a2e]/5 text-[#1a1a2e]"
+                  : "border-[#e2e8f0] text-gray-500 hover:border-[#1a1a2e]/30")}>
               <opt.icon className="h-3.5 w-3.5" />
               {opt.label}
             </button>
@@ -342,19 +332,60 @@ function VideoForm({
         </div>
       </div>
 
+      {visibility === "private" && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700">Student</label>
+          <select value={studentId} onChange={(e) => setStudentId(e.target.value)} required
+            className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm outline-none focus:border-[#1a1a2e] focus:ring-1 focus:ring-[#1a1a2e]">
+            <option value="">Select student...</option>
+            {students.map((s) => (
+              <option key={s.id} value={s.id}>{s.firstName} {s.lastName}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      <div className="flex items-center gap-2">
+        <input type="checkbox" id="downloadable" checked={downloadable} onChange={(e) => setDownloadable(e.target.checked)}
+          className="h-4 w-4 rounded border-[#e2e8f0] text-[#1a1a2e] focus:ring-[#1a1a2e]" />
+        <label htmlFor="downloadable" className="text-sm text-gray-700 flex items-center gap-1">
+          <Download className="h-3.5 w-3.5" /> Allow students to download this video
+        </label>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700">Release Order</label>
+          <input type="number" value={releaseOrder} onChange={(e) => setReleaseOrder(e.target.value)}
+            placeholder="Optional ordering"
+            className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm focus:border-[#1a1a2e] focus:outline-none focus:ring-1 focus:ring-[#1a1a2e]" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700">Release Schedule</label>
+          <select value={releaseScheduleType} onChange={(e) => setReleaseScheduleType(e.target.value)}
+            className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm outline-none focus:border-[#1a1a2e] focus:ring-1 focus:ring-[#1a1a2e]">
+            <option value="all-at-once">All at Once</option>
+            <option value="interval">Timed Release</option>
+          </select>
+        </div>
+      </div>
+
+      {releaseScheduleType === "interval" && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700">Days Between Releases</label>
+          <input type="number" value={releaseInterval} onChange={(e) => setReleaseInterval(e.target.value)} min={1}
+            className="mt-1 block w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-sm focus:border-[#1a1a2e] focus:outline-none focus:ring-1 focus:ring-[#1a1a2e]" />
+          <p className="mt-1 text-xs text-gray-400">Video becomes available this many days after the previous one is watched</p>
+        </div>
+      )}
+
       <div className="flex justify-end gap-3 pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50"
-        >
+        <button type="button" onClick={onCancel}
+          className="rounded-lg border border-[#e2e8f0] px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
           Cancel
         </button>
-        <button
-          type="submit"
-          disabled={saving || uploading}
-          className="flex items-center gap-2 rounded-lg bg-[#c53030] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#9b2c2c] disabled:opacity-50"
-        >
+        <button type="submit" disabled={saving || uploading}
+          className="flex items-center gap-2 rounded-lg bg-[#1a1a2e] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#333] disabled:opacity-50">
           {(saving || uploading) && <Loader2 className="h-4 w-4 animate-spin" />}
           {initial ? "Update Video" : "Add Video"}
         </button>
@@ -405,6 +436,7 @@ export default function VideosPage() {
     (v) => v.visibility === "public" || v.visibility === "students"
   );
   const staffVideos = videos.filter((v) => v.visibility === "staff");
+  const privateVideos = videos.filter((v) => v.visibility === "private");
 
   return (
     <div className="space-y-6">
@@ -414,7 +446,7 @@ export default function VideosPage() {
         </div>
         <button
           onClick={() => setShowAddModal(true)}
-          className="flex items-center gap-2 rounded-lg bg-[#c53030] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#9b2c2c]"
+          className="flex items-center gap-2 rounded-lg bg-[#1a1a2e] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#333]"
         >
           <Plus className="h-4 w-4" /> Add Video
         </button>
@@ -425,7 +457,7 @@ export default function VideosPage() {
         <select
           value={disciplineFilter}
           onChange={(e) => setDisciplineFilter(e.target.value)}
-          className="rounded-lg border border-[#e2e8f0] px-3 py-1.5 text-sm outline-none focus:border-[#c53030] focus:ring-1 focus:ring-[#c53030]"
+          className="rounded-lg border border-[#e2e8f0] px-3 py-1.5 text-sm outline-none focus:border-[#1a1a2e] focus:ring-1 focus:ring-[#1a1a2e]"
         >
           <option value="">All Disciplines</option>
           {DISCIPLINES.map((d) => (
@@ -450,9 +482,28 @@ export default function VideosPage() {
         <div className="space-y-8">
           {featuredVideos.length > 0 && (
             <div>
-              <h2 className="mb-4 text-lg font-semibold text-[#1a1a2e]">Featured Videos</h2>
+              <h2 className="mb-4 text-lg font-semibold text-[#1a1a2e]">Videos</h2>
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {featuredVideos.map((video) => (
+                  <VideoCard
+                    key={video.id}
+                    video={video}
+                    onView={() => setViewingVideo(video)}
+                    onEdit={() => setEditingVideo(video)}
+                    onDelete={() => handleDelete(video.id)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {privateVideos.length > 0 && (
+            <div>
+              <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-[#1a1a2e]">
+                <Lock className="h-4 w-4 text-[#d4af37]" /> Private Videos
+              </h2>
+              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {privateVideos.map((video) => (
                   <VideoCard
                     key={video.id}
                     video={video}
@@ -493,22 +544,14 @@ export default function VideosPage() {
               <h3 className="text-lg font-semibold text-[#1a1a2e]">
                 {editingVideo ? "Edit Video" : "Add Video"}
               </h3>
-              <button
-                onClick={() => {
-                  setShowAddModal(false);
-                  setEditingVideo(null);
-                }}
-              >
+              <button onClick={() => { setShowAddModal(false); setEditingVideo(null); }}>
                 <X className="h-5 w-5 text-gray-400" />
               </button>
             </div>
             <VideoForm
               initial={editingVideo || undefined}
               onSave={editingVideo ? handleUpdate : handleCreate}
-              onCancel={() => {
-                setShowAddModal(false);
-                setEditingVideo(null);
-              }}
+              onCancel={() => { setShowAddModal(false); setEditingVideo(null); }}
             />
           </div>
         </div>
@@ -519,9 +562,7 @@ export default function VideosPage() {
           <div className="w-full max-w-4xl rounded-xl bg-black p-4 shadow-xl">
             <div className="mb-3 flex items-center justify-between">
               <div className="min-w-0 flex-1">
-                <h3 className="truncate text-lg font-semibold text-white">
-                  {viewingVideo.title}
-                </h3>
+                <h3 className="truncate text-lg font-semibold text-white">{viewingVideo.title}</h3>
                 {viewingVideo.description && (
                   <p className="mt-1 text-sm text-gray-400">{viewingVideo.description}</p>
                 )}
@@ -533,6 +574,14 @@ export default function VideosPage() {
             <div className="aspect-video w-full">
               <VideoPlayer video={viewingVideo} />
             </div>
+            {viewingVideo.downloadable && (
+              <div className="mt-3 flex justify-end">
+                <a href={viewingVideo.url} download
+                  className="inline-flex items-center gap-2 rounded-lg bg-[#d4af37] px-4 py-2 text-sm font-medium text-white hover:bg-[#b8962e]">
+                  <Download className="h-4 w-4" /> Download
+                </a>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -561,11 +610,7 @@ function VideoCard({
       <button onClick={onView} className="block w-full text-left">
         <div className="relative aspect-video bg-gray-100">
           {thumbnail ? (
-            <img
-              src={thumbnail}
-              alt={video.title}
-              className="h-full w-full object-cover"
-            />
+            <img src={thumbnail} alt={video.title} className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full items-center justify-center">
               {isExternal ? (
@@ -578,29 +623,26 @@ function VideoCard({
             </div>
           )}
           <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/20">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#c53030]/90 text-white opacity-0 transition-opacity group-hover:opacity-100">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1a1a2e]/90 text-white opacity-0 transition-opacity group-hover:opacity-100">
               <ExternalLink className="h-5 w-5" />
             </div>
           </div>
+          {video.studentId && (
+            <div className="absolute right-2 top-2 rounded-full bg-[#d4af37] px-2 py-0.5 text-[10px] font-medium text-white">
+              Private
+            </div>
+          )}
         </div>
       </button>
 
       <div className="p-4">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-sm font-semibold text-[#1a1a2e] line-clamp-2">
-            {video.title}
-          </h3>
+          <h3 className="text-sm font-semibold text-[#1a1a2e] line-clamp-2">{video.title}</h3>
           <div className="flex shrink-0 gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-            <button
-              onClick={onEdit}
-              className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-[#1a1a2e]"
-            >
+            <button onClick={onEdit} className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-[#1a1a2e]">
               <Pencil className="h-3.5 w-3.5" />
             </button>
-            <button
-              onClick={onDelete}
-              className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
-            >
+            <button onClick={onDelete} className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-500">
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -609,10 +651,8 @@ function VideoCard({
         {disciplines.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1">
             {disciplines.map((d) => (
-              <span
-                key={d}
-                className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700"
-              >
+              <span key={d}
+                className="inline-flex items-center rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-700">
                 {d.replace("-", " ")}
               </span>
             ))}
@@ -622,10 +662,8 @@ function VideoCard({
         {ranks.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1">
             {ranks.map((r) => (
-              <span
-                key={r}
-                className="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-medium capitalize text-purple-700"
-              >
+              <span key={r}
+                className="inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-medium capitalize text-purple-700">
                 {r}
               </span>
             ))}
@@ -636,7 +674,10 @@ function VideoCard({
           {video.visibility === "public" && <Globe className="h-3 w-3" />}
           {video.visibility === "staff" && <Shield className="h-3 w-3" />}
           {video.visibility === "students" && <Users className="h-3 w-3" />}
+          {video.visibility === "private" && <Lock className="h-3 w-3" />}
           <span className="capitalize">{video.visibility}</span>
+          {video.downloadable && <><Download className="h-3 w-3" /> Downloadable</>}
+          {video.releaseSchedule && <span className="ml-1 text-[10px] text-[#d4af37]">Scheduled</span>}
         </div>
       </div>
     </div>

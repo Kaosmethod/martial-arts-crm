@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { getEligibleStudents } from "@/lib/actions/belt-testing";
+import { redirect } from "next/navigation";
 import {
   Users,
   Calendar,
@@ -13,6 +14,14 @@ import {
 export default async function DashboardPage() {
   const session = await auth();
   const schoolId = session?.user?.schoolId;
+
+  if (schoolId) {
+    const [school, beltCount] = await Promise.all([
+      prisma.school.findUnique({ where: { id: schoolId }, select: { onboardingCompleted: true } }),
+      prisma.schoolBelt.count({ where: { schoolId } }),
+    ]);
+    if (!school?.onboardingCompleted && beltCount === 0) redirect("/onboarding");
+  }
 
   const now = new Date();
   const startOfWeek = new Date(now);

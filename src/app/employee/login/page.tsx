@@ -30,8 +30,8 @@ export default function EmployeeLoginPage() {
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#1a1a2e]">
               <Shield className="h-6 w-6 text-[#d4af37]" />
             </div>
-            <h1 className="text-xl font-bold text-[#1a1a2e]">Employee Access</h1>
-            <p className="mt-1 text-sm text-gray-500">Internal staff login</p>
+            <h1 className="text-xl font-bold text-[#1a1a2e]">Super Admin</h1>
+            <p className="mt-1 text-sm text-gray-500">Internal staff login for troubleshooting & onboarding</p>
           </div>
           {error && <div className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -51,7 +51,7 @@ export default function EmployeeLoginPage() {
             </button>
           </form>
         </div>
-        <p className="mt-4 text-center text-xs text-gray-400">MAS Employee Portal &copy; {new Date().getFullYear()}</p>
+        <p className="mt-4 text-center text-xs text-gray-400">MAS Super Admin &copy; {new Date().getFullYear()}</p>
       </div>
     </div>
   );

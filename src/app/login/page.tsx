@@ -75,10 +75,6 @@ export default function LoginPage() {
           </button>
         </form>
 
-        <div className="border-t border-[#e5e7eb] pt-4 text-center">
-          <a href="/employee/login" className="text-xs text-gray-400 hover:text-[#d4af37]">Employee Access</a>
-        </div>
-
         <p className="text-center text-xs text-gray-400">
           Demo: any email + password &quot;demo&quot;
         </p>

@@ -4,15 +4,11 @@ import { NextResponse } from "next/server";
 export default auth((req) => {
   const { pathname } = req.nextUrl;
 
-  // Employee / admin paths are public (uses cookie auth, not NextAuth)
-  if (pathname.startsWith("/employee") || pathname.startsWith("/admin") || pathname.startsWith("/api/admin")) {
-    return NextResponse.next();
-  }
-
-  const publicPaths = ["/login"];
   if (
     !req.auth &&
-    !publicPaths.includes(pathname) &&
+    pathname !== "/login" &&
+    !pathname.startsWith("/employee") &&
+    !pathname.startsWith("/admin") &&
     !pathname.startsWith("/student-portal") &&
     !pathname.startsWith("/embed") &&
     !pathname.startsWith("/bookkeeper")
@@ -24,5 +20,5 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!api/upload|_next/static|_next/image|favicon.ico|login).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|login).*)"],
 };
